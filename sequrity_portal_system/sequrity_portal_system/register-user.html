@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>UIVP — Register a person</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css"></head>
+<body data-role="hod" data-active="register-user" data-root="../">
+<main class="wrap" style="max-width:600px">
+  <h1 class="page-title">Register a person</h1><p class="page-sub">Only you can create Faculty and Security accounts.</p>
+  <div class="seg-tabs"><div class="active" data-t="Faculty">Faculty</div><div data-t="Security">Security</div><div data-t="Student">Student</div></div>
+  <div class="card">
+    <div class="field"><label>Full name</label><input id="n"></div>
+    <div class="field"><label>College email</label><input id="e" type="email" placeholder="name@institute.edu"></div>
+    <div class="grid2"><div class="field"><label>Mobile number</label><input inputmode="numeric" maxlength="10"></div>
+    <div class="field" id="deptF"><label>Department</label><select id="d"></select></div>
+    <div class="field hide" id="gateF"><label>Gate</label><select><option>Gate A</option><option>Gate B</option></select></div></div>
+    <div class="grid2 hide" id="stuF"><div class="field"><label>PRN</label><input></div><div class="field"><label>Roll number</label><input></div>
+      <div class="field"><label>Year</label><select><option>1st Year</option><option>2nd Year</option><option>3rd Year</option><option>4th Year</option></select></div><div class="field"><label>Division</label><input></div></div>
+    <div class="hide" id="photoF"><div class="note">📸 Take 3 face photos (front, left, right) for this student.</div><div class="thumbs"><div>Front</div><div>Left</div><div>Right</div></div></div>
+    <p class="s" style="margin-bottom:14px;font-size:.85rem">A temporary password is emailed. They change it on first sign in.</p>
+    <button class="btn block" onclick="create()">Create account</button>
+  </div>
+</main>
+<script src="../assets/js/common.js"></script>
+<script>
+  $('#d').innerHTML = DB.departments.map(x=>`<option>${x}</option>`).join('');
+  let type = 'Faculty';
+  $$('.seg-tabs div').forEach(t=>t.onclick=()=>{ type=t.dataset.t; $$('.seg-tabs div').forEach(x=>x.classList.toggle('active',x===t));
+    $('#deptF').classList.toggle('hide', type==='Security'); $('#gateF').classList.toggle('hide', type!=='Security');
+    $('#stuF').classList.toggle('hide', type!=='Student'); $('#photoF').classList.toggle('hide', type!=='Student'); });
+  function create(){ if(!$('#n').value.trim() || !$('#e').value.trim()) return toast('Enter name and email'); toast(`${type} account created for ${$('#n').value}`); $('#n').value=''; $('#e').value=''; }
+</script></body></html>
