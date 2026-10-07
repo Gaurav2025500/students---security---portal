@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>VIT Pune — Today's scans</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css"></head>
+<body data-role="security" data-active="log" data-root="../">
+<main class="wrap">
+  <h1 class="page-title">Today's scans</h1><p class="page-sub">Every scan at the gates today, newest first</p>
+  <div class="card" style="padding:4px 20px" id="list"><p class="empty"><span class="spin"></span>Loading…</p></div>
+</main>
+<script src="../assets/js/common.js"></script>
+<script>
+  const cls = s => s === 'On campus' ? 'b-green' : (s === 'Left campus' ? 'b-amber' : 'b-red');
+  READY.then(async () => {
+    const d = await api('/api/security/log');
+    $('#list').innerHTML = d.items.length ? d.items.map(r => `<div class="row"><div class="avatar">${r.result==='match'||r.result==='visitor'?esc(initials(r.name.replace('Visitor: ','')) ):'?'}</div>
+      <div class="grow"><div class="t">${esc(r.name)}</div><div class="s">${esc(r.department)}</div></div><span class="badge ${cls(r.status)}">${esc(r.status)}</span><div class="s" style="width:54px;text-align:right">${esc(r.time)}</div></div>`).join('')
+      : '<p class="empty">No scans yet today.</p>';
+  }).catch(e => { $('#list').innerHTML = `<p class="empty">${esc(e.message)}</p>`; });
+</script></body></html>

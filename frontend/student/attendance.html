@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>VIT Pune — My attendance</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css"></head>
+<body data-role="student" data-active="attendance" data-root="../">
+<main class="wrap">
+  <div class="note warn hide" id="warn"></div>
+  <div class="card" style="display:flex;align-items:center;gap:22px">
+    <div class="ring"><svg width="96" height="96" aria-hidden="true"><circle cx="48" cy="48" r="42" stroke="#E3E9F2" stroke-width="9" fill="none"/><circle id="ringC" cx="48" cy="48" r="42" stroke="#2FAE6E" stroke-width="9" fill="none" stroke-dasharray="264" stroke-dashoffset="264" stroke-linecap="round"/></svg><b id="ringT">–</b></div>
+    <div><h2 style="font-size:1.1rem;margin-bottom:4px">Overall attendance</h2><p class="page-sub" style="margin:0">Marked automatically from your faculty's class photos.</p></div>
+  </div>
+  <div id="list"><p class="empty"><span class="spin"></span>Loading…</p></div>
+</main>
+<script src="../assets/js/common.js"></script>
+<script>
+  READY.then(async () => {
+    const d = await api('/api/student/attendance');
+    $('#ringT').textContent = d.overall + '%';
+    $('#ringC').setAttribute('stroke-dashoffset', 264 - 264 * d.overall / 100);
+    if (d.low.length) { $('#warn').innerHTML = `⚠️ <span>Your attendance in <b>${d.low.map(esc).join(', ')}</b> is below 75%. Check with your faculty if this looks wrong.</span>`; $('#warn').classList.remove('hide'); }
+    $('#list').innerHTML = d.subjects.length ? d.subjects.map(s => `<a class="card clickable row" style="color:inherit;margin-bottom:12px;padding:16px 18px" href="subject.html?id=${s.id}">
+      <div class="grow"><div class="t">${esc(s.name)}</div><div class="s">${s.total ? `${s.attended} of ${s.total} classes` : 'No classes marked yet'}</div></div>
+      <div class="bar"><i class="${pctClass(s.pct)}" style="width:${s.pct}%"></i></div><div class="pct">${s.pct}%</div><span style="color:var(--faint)">›</span></a>`).join('')
+      : '<p class="empty">No subjects are set up for your year yet. Ask your HOD.</p>';
+  }).catch(e => { $('#list').innerHTML = `<p class="empty">${esc(e.message)}</p>`; });
+</script></body></html>

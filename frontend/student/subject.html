@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>VIT Pune — Subject attendance</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css"></head>
+<body data-role="student" data-active="attendance" data-root="../">
+<main class="wrap">
+  <a href="attendance.html" style="font-size:.92rem">← Back to all subjects</a>
+  <div style="display:flex;justify-content:space-between;align-items:center;margin:14px 0 4px"><h1 class="page-title" id="sname"></h1><div class="pct" id="spct" style="font-size:1.5rem;width:auto"></div></div>
+  <p class="page-sub" id="smeta"></p>
+  <div class="card" style="padding:4px 20px" id="dates"><p class="empty"><span class="spin"></span>Loading…</p></div>
+</main>
+<div class="modal-bg" id="m"><div class="modal">
+  <h3 style="margin-bottom:6px">Report a wrong absence</h3><p class="page-sub" id="mdate"></p>
+  <div class="field"><label>What happened?</label><textarea rows="3" id="why" maxlength="300" placeholder="e.g. I was present but my face was not detected"></textarea></div>
+  <button class="btn block" id="send" onclick="sendReport()">Send to faculty</button>
+  <button class="btn ghost block" style="margin-top:10px" onclick="closeModal('m')">Cancel</button>
+</div></div>
+<script src="../assets/js/common.js"></script>
+<script>
+  const sid = new URLSearchParams(location.search).get('id');
+  let current = null;
+  async function load(){
+    const d = await api('/api/student/attendance/' + sid);
+    $('#sname').textContent = d.name; $('#smeta').textContent = d.total ? `${d.attended} of ${d.total} classes` : 'No classes marked yet';
+    $('#spct').textContent = d.pct + '%'; $('#spct').style.color = d.pct>=75?'var(--green)':(d.pct>=70?'var(--amber)':'var(--red)');
+    const dt = s => new Date(s+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short'});
+    $('#dates').innerHTML = d.dates.length ? d.dates.map(x => `<div class="row"><div style="width:76px;font-weight:600">${dt(x.date)}</div><div class="grow s">${esc(x.topic)}</div>
+      <span class="badge ${x.present?'b-green':'b-red'}">${x.present?'Present':'Absent'}</span>
+      ${x.present?'':(x.issue==='open'?'<span class="s">Reported</span>':x.issue==='rejected'?'<span class="s">Not accepted</span>':`<a href="#" style="font-size:.8rem;font-weight:600" onclick="openReport(${x.attendance_id},'${dt(x.date)}');return false">Report</a>`)}</div>`).join('')
+      : '<p class="empty">No classes have been marked for this subject yet.</p>';
+  }
+  READY.then(load).catch(e => { $('#dates').innerHTML = `<p class="empty">${esc(e.message)}</p>`; });
+  function openReport(id, d){ current = id; $('#mdate').textContent = d; $('#why').value=''; openModal('m'); }
+  async function sendReport(){
+    await guard($('#send'), async () => { await api('/api/student/report-issue', {json:{attendance_id:current, note:$('#why').value}}); closeModal('m'); toast('Sent. Your faculty will review it.'); load(); });
+  }
+</script></body></html>

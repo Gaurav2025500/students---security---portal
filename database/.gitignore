@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+*.pyc
+database/campus.db*
+backend/storage/
+face_engine/models/*.onnx

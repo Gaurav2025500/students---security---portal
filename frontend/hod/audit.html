@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>VIT Pune — Activity log</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css"></head>
+<body data-role="hod" data-active="audit" data-root="../">
+<main class="wrap">
+  <h1 class="page-title">Activity log</h1><p class="page-sub">Who signed in, registered, approved or changed what.</p>
+  <div class="card" style="padding:4px 20px" id="list"><p class="empty"><span class="spin"></span>Loading…</p></div>
+</main>
+<script src="../assets/js/common.js"></script>
+<script>
+  const nice = {login:'Signed in', student_registered:'Student registered', approve:'Approved', reject:'Rejected', edit_person:'Edited', activate:'Activated', deactivate:'Deactivated',
+    reset_password:'Reset password for', register_faculty:'Registered faculty', register_student:'Registered student', register_security:'Registered security', attendance_saved:'Saved attendance', password_changed:'Changed password', issue_accept:'Accepted attendance issue', issue_reject:'Rejected attendance issue'};
+  READY.then(async () => {
+    const d = await api('/api/hod/audit');
+    $('#list').innerHTML = d.items.length ? d.items.map(a => `<div class="row"><div class="s" style="width:92px">${esc(a.created_at.slice(5, 16))}</div><div class="grow"><div class="t" style="font-size:.95rem">${esc(nice[a.action] || a.action)} ${esc(a.detail || '')}</div><div class="s">${esc(a.who)}</div></div></div>`).join('') : '<p class="empty">Nothing yet.</p>';
+  }).catch(e => toast(e.message));
+</script></body></html>
