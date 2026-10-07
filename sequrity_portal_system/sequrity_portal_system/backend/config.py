@@ -21,7 +21,7 @@ YEARS = ["1st Year", "2nd Year", "3rd Year", "4th Year"]
 SMTP_HOST = os.getenv("SMTP_HOST", "smtp.gmail.com")
 SMTP_PORT = int(os.getenv("SMTP_PORT", "465"))
 SMTP_USER = os.getenv("SMTP_USER", "studentsecurity31@gmail.com")
-SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "xqmdtqqhkzgqznps")
+SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
 SMTP_FROM = os.getenv("SMTP_FROM", SMTP_USER or "no-reply@vit.edu")
 # While developing (no SMTP) the sign-up page can show the code on screen. Set UIVP_SHOW_OTP=0 for real use.
 SHOW_OTP_ON_SCREEN = os.getenv("UIVP_SHOW_OTP", "1") == "1" and not SMTP_HOST
