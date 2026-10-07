@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>UIVP — Login</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css"></head>
+<body>
+<main class="wrap" style="max-width:460px;padding-top:40px">
+  <div class="brand" style="justify-content:center;margin-bottom:8px"><div class="logo">U</div><span style="font-size:1.2rem">UIVP</span></div>
+  <h1 class="page-title" style="text-align:center">Welcome back</h1>
+  <p class="page-sub" style="text-align:center">Sign in to your campus account</p>
+
+  <div class="seg-tabs">
+    <div class="active" id="tStudent" onclick="setMode('student')">🎓 Student</div>
+    <div id="tAdmin" onclick="setMode('admin')">🛡️ Admin</div>
+  </div>
+
+  <div class="card">
+    <div class="field"><label>College</label><select id="college"></select></div>
+    <div class="field hide" id="roleField"><label>I am a</label>
+      <select id="role"><option value="hod">HOD</option><option value="faculty">Faculty</option><option value="security">Security</option></select></div>
+    <div class="field"><label id="idLabel">PRN</label><input id="uid" placeholder="e.g. PRN24CS0142"></div>
+    <div class="field"><label>Password</label><input id="pw" type="password" placeholder="Your password"></div>
+    <button class="btn block" onclick="login()">Sign in</button>
+    <p class="foot" id="regLink" style="margin-top:16px">New student? <a href="register-student.html"><b>Create your account</b></a></p>
+  </div>
+
+  <p class="foot">Faculty and Security accounts are created by your HOD.<br>Facing a problem? <a href="https://forms.google.com" target="_blank" rel="noopener">Contact us / report a problem</a></p>
+  <p class="foot"><a href="../index.html">← All screens</a></p>
+</main>
+<script src="../assets/js/common.js"></script>
+<script>
+  $('#college').innerHTML = DB.colleges.map(c=>`<option>${c}</option>`).join('');
+  let mode = 'student';
+  function setMode(m){
+    mode = m;
+    $('#tStudent').classList.toggle('active', m==='student'); $('#tAdmin').classList.toggle('active', m==='admin');
+    $('#roleField').classList.toggle('hide', m==='student');
+    $('#regLink').classList.toggle('hide', m!=='student');
+    $('#idLabel').textContent = m==='student' ? 'PRN' : 'Username or college email';
+  }
+  function login(){
+    if(!$('#uid').value.trim() || !$('#pw').value){ toast('Enter your ID and password'); return; }
+    const dest = mode==='student' ? '../student/attendance.html' :
+      ({hod:'../hod/dashboard.html', faculty:'../faculty/take-attendance.html', security:'../security/scan.html'})[$('#role').value];
+    location.href = dest;
+  }
+</script></body></html>

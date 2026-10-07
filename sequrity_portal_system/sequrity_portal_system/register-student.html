@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>UIVP — Student registration</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css"></head>
+<body>
+<main class="wrap" style="max-width:560px">
+  <a href="login.html" style="font-size:.9rem">← Back to sign in</a>
+  <h1 class="page-title" style="margin-top:12px">Create your account</h1>
+  <p class="page-sub" id="stepLabel">Step 1 of 4 · Your details</p>
+  <div class="steps"><i class="on"></i><i></i><i></i><i></i></div>
+
+  <!-- Step 1: details -->
+  <section id="s1" class="card">
+    <div class="field"><label>College</label><select id="college"></select></div>
+    <div class="field"><label>Full name</label><input id="fname" placeholder="As on your ID card"></div>
+    <div class="grid2">
+      <div class="field"><label>PRN</label><input id="prn" placeholder="PRN24CS0142"></div>
+      <div class="field"><label>Roll number</label><input id="roll" placeholder="CS-042"></div>
+      <div class="field"><label>Department</label><select id="dept"></select></div>
+      <div class="field"><label>Year</label><select><option>1st Year</option><option>2nd Year</option><option selected>3rd Year</option><option>4th Year</option></select></div>
+      <div class="field"><label>Division</label><input placeholder="B"></div>
+      <div class="field"><label>Mobile number</label><input id="mob" inputmode="numeric" maxlength="10" placeholder="10-digit number"></div>
+    </div>
+    <div class="field"><label>College email</label><input id="mail" type="email" placeholder="name@institute.edu"></div>
+    <div class="field"><label>Create password</label><input type="password" placeholder="At least 8 characters"></div>
+    <button class="btn block" onclick="step1()">Send code to my email</button>
+  </section>
+
+  <!-- Step 2: OTP -->
+  <section id="s2" class="card hide">
+    <div class="note">📧 We sent a 6-digit code to <b id="mailShown"></b>. In this demo, the code is <b>123456</b>.</div>
+    <div class="otp" id="otp"></div>
+    <button class="btn block" style="margin-top:18px" onclick="step2()">Verify email</button>
+    <p class="foot"><a href="#" onclick="toast('Code sent again');return false">Send code again</a></p>
+  </section>
+
+  <!-- Step 3: face photos -->
+  <section id="s3" class="card hide">
+    <div class="note">📸 We take 3 photos to learn your face and eyes. Look at the camera in good light and remove your mask or cap.</div>
+    <div class="cam" id="cam"><div class="oval"></div><div class="ph">Starting camera…</div><div class="prompt" id="prompt">Look straight at the camera</div></div>
+    <div class="thumbs" id="thumbs"><div>Front</div><div>Turn left</div><div>Turn right</div></div>
+    <button class="btn block" id="shot" onclick="shoot()">Take photo 1 of 3</button>
+  </section>
+
+  <!-- Step 4: ID + consent -->
+  <section id="s4" class="card hide">
+    <div class="field"><label>Photo of your college ID card</label><input type="file" accept="image/*" capture="environment" id="idfile"></div>
+    <label style="display:flex;gap:10px;align-items:flex-start;font-size:.9rem;line-height:1.5;margin:6px 0 18px">
+      <input type="checkbox" id="consent" style="margin-top:4px;width:18px;height:18px">
+      <span>I agree that my face photos are stored by my college only to verify my identity and mark attendance. I can ask my HOD to delete them.</span></label>
+    <button class="btn block" onclick="finish()">Submit registration</button>
+  </section>
+
+  <!-- Done -->
+  <section id="s5" class="card hide" style="text-align:center">
+    <div style="font-size:3rem">✅</div>
+    <h2 style="margin:8px 0">Registration sent</h2>
+    <p class="page-sub">Your HOD will check your details and approve your account. You can sign in after that.</p>
+    <a class="btn" href="login.html" style="display:inline-block">Go to sign in</a>
+  </section>
+</main>
+<script src="../assets/js/common.js"></script>
+<script>
+  $('#college').innerHTML = DB.colleges.map(c=>`<option>${c}</option>`).join('');
+  $('#dept').innerHTML = DB.departments.map(c=>`<option>${c}</option>`).join('');
+  $('#otp').innerHTML = [0,1,2,3,4,5].map(()=>'<input maxlength="1" inputmode="numeric">').join('');
+  $$('#otp input').forEach((el,i,all)=>{ el.oninput=()=>{ if(el.value && all[i+1]) all[i+1].focus(); };
+    el.onkeydown=e=>{ if(e.key==='Backspace' && !el.value && all[i-1]) all[i-1].focus(); }; });
+
+  const labels = ['Your details','Verify email','Face photos','ID card'];
+  function go(n){
+    ['s1','s2','s3','s4','s5'].forEach((id,i)=>$('#'+id).classList.toggle('hide', i!==n-1));
+    $$('.steps i').forEach((el,i)=>el.classList.toggle('on', i<n));
+    $('#stepLabel').textContent = n<5 ? `Step ${n} of 4 · ${labels[n-1]}` : 'All done';
+    if(n===3) initCam();
+  }
+  function step1(){
+    const need = ['fname','prn','roll','mob','mail'];
+    if(need.some(id=>!$('#'+id).value.trim())) return toast('Please fill all the details');
+    if(!/^\d{10}$/.test($('#mob').value)) return toast('Mobile number must be 10 digits');
+    if(!$('#mail').value.endsWith('.edu') && !$('#mail').value.includes('institute')) return toast('Use your college email');
+    $('#mailShown').textContent = $('#mail').value; go(2);
+  }
+  function step2(){
+    const code = $$('#otp input').map(i=>i.value).join('');
+    if(code !== '123456') return toast('That code is not correct. Try again.');
+    go(3);
+  }
+  let cam = null, taken = 0;
+  const prompts = ['Look straight at the camera','Turn your head slightly left','Turn your head slightly right'];
+  async function initCam(){ if(!cam) cam = await startCamera($('#cam')); }
+  function shoot(){
+    const img = snap(cam), box = $$('#thumbs div')[taken];
+    box.className = 'done'; box.innerHTML = img ? `<img src="${img}">` : '✓ Done';
+    taken++;
+    if(taken<3){ $('#prompt').textContent = prompts[taken]; $('#shot').textContent = `Take photo ${taken+1} of 3`; }
+    else { toast('Face photos saved'); go(4); }
+  }
+  function finish(){
+    if(!$('#consent').checked) return toast('Please tick the consent box');
+    go(5);
+  }
+</script></body></html>
