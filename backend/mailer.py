@@ -7,6 +7,7 @@ import urllib.error
 EMAILJS_SERVICE_ID = os.getenv("EMAILJS_SERVICE_ID", "")
 EMAILJS_TEMPLATE_ID = os.getenv("EMAILJS_TEMPLATE_ID", "")
 EMAILJS_PUBLIC_KEY = os.getenv("EMAILJS_PUBLIC_KEY", "")
+EMAILJS_PRIVATE_KEY = os.getenv("EMAILJS_PRIVATE_KEY", "")
 
 
 def send_mail(to, subject, body, otp=None):
@@ -24,6 +25,10 @@ def send_mail(to, subject, body, otp=None):
         print("ERROR: EMAILJS_PUBLIC_KEY is missing.")
         return False
 
+    if not EMAILJS_PRIVATE_KEY:
+        print("ERROR: EMAILJS_PRIVATE_KEY is missing.")
+        return False
+
     if not otp:
         print("ERROR: OTP was not provided.")
         return False
@@ -32,6 +37,7 @@ def send_mail(to, subject, body, otp=None):
         "service_id": EMAILJS_SERVICE_ID,
         "template_id": EMAILJS_TEMPLATE_ID,
         "user_id": EMAILJS_PUBLIC_KEY,
+        "accessToken": EMAILJS_PRIVATE_KEY,
         "template_params": {
             "email": to,
             "passcode": otp,
@@ -44,7 +50,6 @@ def send_mail(to, subject, body, otp=None):
         data=json.dumps(data).encode("utf-8"),
         headers={
             "Content-Type": "application/json",
-            "User-Agent": "Mozilla/5.0",
         },
         method="POST",
     )
