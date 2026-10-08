@@ -11,7 +11,6 @@ EMAILJS_PRIVATE_KEY = os.getenv("EMAILJS_PRIVATE_KEY", "")
 
 
 def send_mail(to, subject, body, otp=None):
-    """Send email through EmailJS."""
 
     if not EMAILJS_SERVICE_ID:
         print("ERROR: EMAILJS_SERVICE_ID is missing.")
@@ -41,8 +40,8 @@ def send_mail(to, subject, body, otp=None):
         "template_params": {
             "email": to,
             "passcode": otp,
-            "time": "10 minutes",
-        },
+            "time": "10 minutes"
+        }
     }
 
     request = urllib.request.Request(
@@ -50,12 +49,17 @@ def send_mail(to, subject, body, otp=None):
         data=json.dumps(data).encode("utf-8"),
         headers={
             "Content-Type": "application/json",
+            "Accept": "application/json",
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/154.0.0.0 Safari/537.36",
+            "Accept-Language": "en-US,en;q=0.9",
+            "Connection": "keep-alive"
         },
-        method="POST",
+        method="POST"
     )
 
     try:
         with urllib.request.urlopen(request, timeout=20) as response:
+
             result = response.read().decode("utf-8")
 
             print(
@@ -66,6 +70,7 @@ def send_mail(to, subject, body, otp=None):
             return response.status == 200
 
     except urllib.error.HTTPError as e:
+
         error = e.read().decode(
             "utf-8",
             errors="replace"
@@ -79,6 +84,7 @@ def send_mail(to, subject, body, otp=None):
         return False
 
     except Exception as e:
+
         print(
             f"EmailJS error: "
             f"{type(e).__name__}: {e}"
