@@ -9,11 +9,8 @@ EMAILJS_TEMPLATE_ID = os.getenv("EMAILJS_TEMPLATE_ID", "")
 EMAILJS_PUBLIC_KEY = os.getenv("EMAILJS_PUBLIC_KEY", "")
 
 
-def send_mail(to, subject, body):
-    """
-    Send email through EmailJS.
-    Used by the existing OTP system.
-    """
+def send_mail(to, subject, body, otp=None):
+    """Send email through EmailJS."""
 
     if not EMAILJS_SERVICE_ID:
         print("ERROR: EMAILJS_SERVICE_ID is missing.")
@@ -27,17 +24,8 @@ def send_mail(to, subject, body):
         print("ERROR: EMAILJS_PUBLIC_KEY is missing.")
         return False
 
-    # Find the 6-digit OTP inside the existing email body
-    otp = ""
-
-    for word in body.split():
-        clean_word = word.strip(".,:;!?()[]{}")
-        if clean_word.isdigit() and len(clean_word) == 6:
-            otp = clean_word
-            break
-
     if not otp:
-        print("ERROR: Could not find 6-digit OTP in email body.")
+        print("ERROR: OTP was not provided.")
         return False
 
     data = {
@@ -56,6 +44,7 @@ def send_mail(to, subject, body):
         data=json.dumps(data).encode("utf-8"),
         headers={
             "Content-Type": "application/json",
+            "User-Agent": "Mozilla/5.0",
         },
         method="POST",
     )
