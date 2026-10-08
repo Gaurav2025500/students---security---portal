@@ -1,34 +1,34 @@
-"""Sends e-mail using Gmail SMTP SSL."""
+"""Sends e-mail using Resend HTTPS API."""
 
-import smtplib
-from email.message import EmailMessage
-import config as cfg
+import os
+import resend
+
+
+RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
+RESEND_FROM = os.getenv(
+    "RESEND_FROM",
+    "onboarding@resend.dev"
+)
 
 
 def send_mail(to, subject, body):
-    if not cfg.SMTP_HOST:
-        print(f"\n[mail to {to}] {subject}\n{body}\n")
+    if not RESEND_API_KEY:
+        print("ERROR: RESEND_API_KEY is not configured.")
         return False
 
-    msg = EmailMessage()
-    msg["From"] = cfg.SMTP_FROM
-    msg["To"] = to
-    msg["Subject"] = subject
-    msg.set_content(body)
+    try:
+        resend.api_key = RESEND_API_KEY
 
-    # Gmail SSL connection: port 465
-    with smtplib.SMTP_SSL(
-        cfg.SMTP_HOST,
-        cfg.SMTP_PORT,
-        timeout=20
-    ) as s:
+        params = {
+            "from": RESEND_FROM,
+            "to": [to],
+            "subject": subject,
+            "text": body,
+        }
 
-        if cfg.SMTP_USER:
-            s.login(
-                cfg.SMTP_USER,
-                cfg.SMTP_PASSWORD
-            )
+        resend.Emails.send(params)
+        return True
 
-        s.send_message(msg)
-
-    return True
+    except Exception as e:
+        print(f"Email sending failed: {e}")
+        return False
