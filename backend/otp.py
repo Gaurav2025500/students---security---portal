@@ -73,7 +73,8 @@ def issue(email, purpose, who=""):
         f"Hello {who},\n\n"
         f"Your verification code is {code}. "
         f"It works for {cfg.OTP_MINUTES} minutes.\n"
-        f"If you did not ask for it, ignore this e-mail.\n"
+        f"If you did not ask for it, ignore this e-mail.\n",
+        code
     )
 
     if not sent:
