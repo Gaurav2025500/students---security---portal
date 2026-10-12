@@ -197,23 +197,16 @@ async function startCamera(box, opts = {}) {
     devices: [],
     deviceIndex: -1
   };
-
   const ph = box.querySelector('.ph');
 
   async function listCameras() {
     try {
       const devices = await navigator.mediaDevices.enumerateDevices();
       cam.devices = devices.filter(d => d.kind === 'videoinput');
-
-      if (cam.video && cam.video.srcObject) {
-        const track = cam.video.srcObject.getVideoTracks()[0];
-        const settings = track && track.getSettings ? track.getSettings() : {};
-        const index = cam.devices.findIndex(
-          d => d.deviceId && d.deviceId === settings.deviceId
-        );
-
-        if (index >= 0) cam.deviceIndex = index;
-      }
+      const track = cam.stream && cam.stream.getVideoTracks()[0];
+      const settings = track && track.getSettings ? track.getSettings() : {};
+      const index = cam.devices.findIndex(d => d.deviceId && d.deviceId === settings.deviceId);
+      if (index >= 0) cam.deviceIndex = index;
     } catch (_) {
       cam.devices = [];
     }
@@ -221,38 +214,26 @@ async function startCamera(box, opts = {}) {
 
   async function open() {
     stopCamera(cam);
-
     const oldVideo = box.querySelector('video');
     if (oldVideo) oldVideo.remove();
-
     cam.video = null;
     cam.live = false;
 
     try {
-      if (
-        !navigator.mediaDevices ||
-        !navigator.mediaDevices.getUserMedia
-      ) {
-        throw new Error('Camera API unavailable');
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error('Camera API unavailable. Use HTTPS and allow camera access.');
       }
 
       const width = opts.hires ? 3840 : 1280;
       const height = opts.hires ? 2160 : 720;
       let stream = null;
 
-      /* First try the specifically selected camera. */
-      if (
-        cam.devices.length > 0 &&
-        cam.deviceIndex >= 0 &&
-        cam.devices[cam.deviceIndex] &&
-        cam.devices[cam.deviceIndex].deviceId
-      ) {
+      // If the user selected a known physical camera, try that device first.
+      if (cam.deviceIndex >= 0 && cam.devices[cam.deviceIndex]?.deviceId) {
         try {
           stream = await navigator.mediaDevices.getUserMedia({
             video: {
-              deviceId: {
-                exact: cam.devices[cam.deviceIndex].deviceId
-              },
+              deviceId: { exact: cam.devices[cam.deviceIndex].deviceId },
               width: { ideal: width },
               height: { ideal: height }
             },
@@ -260,27 +241,20 @@ async function startCamera(box, opts = {}) {
           });
         } catch (_) {
           stream = null;
+          cam.deviceIndex = -1;
         }
       }
 
-      /* Otherwise ask for the preferred front or rear camera. */
+      // Use facingMode when the device list is incomplete or no device was selected.
       if (!stream) {
-        try {
-          stream = await navigator.mediaDevices.getUserMedia({
-            video: {
-              facingMode: { ideal: cam.facing },
-              width: { ideal: width },
-              height: { ideal: height }
-            },
-            audio: false
-          });
-        } catch (_) {
-          /* Fallback for browsers with limited facingMode support. */
-          stream = await navigator.mediaDevices.getUserMedia({
-            video: true,
-            audio: false
-          });
-        }
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: cam.facing },
+            width: { ideal: width },
+            height: { ideal: height }
+          },
+          audio: false
+        });
       }
 
       const video = document.createElement('video');
@@ -289,103 +263,74 @@ async function startCamera(box, opts = {}) {
       video.setAttribute('playsinline', '');
       video.muted = true;
       video.srcObject = stream;
-
       box.classList.toggle('mirror', cam.facing === 'user');
       box.prepend(video);
 
-      if (ph) ph.classList.add('hide');
-
       await new Promise((resolve, reject) => {
-        if (video.readyState >= 1) {
-          resolve();
-          return;
-        }
-
+        if (video.readyState >= 1) return resolve();
         video.onloadedmetadata = resolve;
-        video.onerror = () => reject(
-          new Error('Could not load camera video')
-        );
+        video.onerror = () => reject(new Error('Could not load camera video'));
       });
-
       await video.play();
 
-      Object.assign(cam, {
-        video,
-        stream,
-        live: true
-      });
-
+      Object.assign(cam, { video, stream, live: true });
+      if (ph) ph.classList.add('hide');
       await listCameras();
     } catch (e) {
       stopCamera(cam);
       cam.video = null;
       cam.live = false;
-
       const failedVideo = box.querySelector('video');
       if (failedVideo) failedVideo.remove();
-
       if (ph) {
         ph.classList.remove('hide');
-        ph.textContent =
-          'Camera unavailable. Allow camera access and open this website using HTTPS. Check your browser camera permissions and try again.';
+        ph.textContent = 'Camera unavailable. Allow camera access in your browser settings and open this website over HTTPS. If the camera is already allowed, reload the page and try again.';
       }
     }
   }
 
   await open();
 
-  if (cam.live && !opts.noFlip) {
-    await listCameras();
+  // Always show the switch control unless this camera was explicitly configured without one.
+  // Some mobile browsers report only one camera even though facingMode can still switch it.
+  if (!opts.noFlip) {
+    let button = box.querySelector('.cam-flip');
+    if (!button) {
+      button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'cam-flip';
+      button.setAttribute('aria-label', 'Switch front/rear camera');
+      button.title = 'Switch front/rear camera';
+      button.textContent = '🔄';
+      button.onclick = async e => {
+        e.preventDefault();
+        e.stopPropagation();
+        const targetFacing = cam.facing === 'user' ? 'environment' : 'user';
+        await listCameras();
 
-    if (cam.devices.length > 1) {
-      let button = box.querySelector('.cam-flip');
+        // Prefer a camera whose label matches the requested direction.
+        const targetIndex = cam.devices.findIndex(d => {
+          const label = (d.label || '').toLowerCase();
+          return targetFacing === 'environment'
+            ? /back|rear|environment|world/.test(label)
+            : /front|user|facetime|built-in front/.test(label);
+        });
 
-      if (!button) {
-        button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'cam-flip';
-        button.setAttribute('aria-label', 'Switch camera');
-        button.title = 'Switch front/rear camera';
-        button.textContent = '🔄';
-
-        button.onclick = async e => {
-          e.preventDefault();
-          e.stopPropagation();
-
-          if (cam.devices.length < 2) return;
-
-          const current = cam.deviceIndex >= 0
-            ? cam.deviceIndex
-            : 0;
-
-          cam.deviceIndex = (current + 1) % cam.devices.length;
-
-          const label = (
-            cam.devices[cam.deviceIndex].label || ''
-          ).toLowerCase();
-
-          if (/back|rear|environment|world/.test(label)) {
-            cam.facing = 'environment';
-          } else if (/front|user|facetime/.test(label)) {
-            cam.facing = 'user';
-          } else {
-            cam.facing =
-              cam.facing === 'user' ? 'environment' : 'user';
-          }
-
-          await open();
-          await listCameras();
-
-          if (!cam.live) {
-            toast(
-              'Could not switch camera. Check camera permission and try again.'
-            );
-          }
-        };
-
-        box.appendChild(button);
-      }
+        if (targetIndex >= 0) {
+          cam.deviceIndex = targetIndex;
+        } else if (cam.devices.length > 1 && cam.deviceIndex >= 0) {
+          cam.deviceIndex = (cam.deviceIndex + 1) % cam.devices.length;
+        } else {
+          // Force a facingMode request instead of reusing the current device ID.
+          cam.deviceIndex = -1;
+        }
+        cam.facing = targetFacing;
+        await open();
+        if (!cam.live) toast('Could not switch camera. Check browser camera permissions and try again.');
+      };
+      box.appendChild(button);
     }
+    button.hidden = false;
   }
 
   return cam;
