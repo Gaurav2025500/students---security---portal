@@ -1,4 +1,5 @@
-/* UIVP shared script: API calls, page shell (top bar + nav), toast, modal, camera. */
+  
+/* UIVP shared script: API calls, page shell, toast, modal, camera. */
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -8,90 +9,459 @@ const pctClass = p => p >= 75 ? '' : (p >= 70 ? 'warn' : 'low');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 /* ---------- API ---------- */
-class ApiError extends Error { constructor(msg, status, data) { super(msg); this.status = status; this.data = data; } }
-async function api(path, opts = {}) {
-  const init = { method: opts.method || 'GET', credentials: 'same-origin', headers: {} };
-  if (opts.json !== undefined) { init.method = opts.method || 'POST'; init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(opts.json); }
-  if (opts.form) { init.method = opts.method || 'POST'; init.body = opts.form; }
-  let res;
-  try { res = await fetch(path, init); }
-  catch (e) { throw new ApiError('Cannot reach the server. Is it running?', 0); }
-  let data = null; try { data = await res.json(); } catch (e) {}
-  if (res.status === 401 && !opts.quiet401) { location.href = ROOT + 'auth/login.html'; throw new ApiError('Please sign in.', 401); }
-  if (!res.ok) throw new ApiError((data && data.error) || 'Something went wrong.', res.status, data);
-  return data;
-}
-/* run an action, show errors as a toast, disable the button meanwhile */
-async function guard(btn, fn) {
-  if (btn) btn.disabled = true;
-  try { return await fn(); }
-  catch (e) { if (e.status !== 401) toast(e.message); }
-  finally { if (btn) btn.disabled = false; }
+class ApiError extends Error {
+  constructor(msg, status, data) {
+    super(msg);
+    this.status = status;
+    this.data = data;
+  }
 }
 
-/* ---------- page shell ---------- */
+async function api(path, opts = {}) {
+  const init = {
+    method: opts.method || 'GET',
+    credentials: 'same-origin',
+    headers: {}
+  };
+
+  if (opts.json !== undefined) {
+    init.method = opts.method || 'POST';
+    init.headers['Content-Type'] = 'application/json';
+    init.body = JSON.stringify(opts.json);
+  }
+
+  if (opts.form) {
+    init.method = opts.method || 'POST';
+    init.body = opts.form;
+  }
+
+  let res;
+
+  try {
+    res = await fetch(path, init);
+  } catch (e) {
+    throw new ApiError('Cannot reach the server. Please try again.', 0);
+  }
+
+  let data = null;
+  try {
+    data = await res.json();
+  } catch (e) {}
+
+  if (res.status === 401 && !opts.quiet401) {
+    location.href = ROOT + 'auth/login.html';
+    throw new ApiError('Please sign in.', 401);
+  }
+
+  if (!res.ok) {
+    throw new ApiError(
+      (data && data.error) || 'Something went wrong.',
+      res.status,
+      data
+    );
+  }
+
+  return data;
+}
+
+async function guard(btn, fn) {
+  if (btn) btn.disabled = true;
+
+  try {
+    return await fn();
+  } catch (e) {
+    if (e.status !== 401) toast(e.message);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+/* ---------- Page shell ---------- */
 const ROOT = document.body.dataset.root || '../';
+
 const NAV = {
-  student:  [['attendance','📊','Attendance'],['profile','👤','Profile'],['password','🔒','Security']],
-  security: [['scan','📷','Scan'],['log','🕒','Today']],
-  faculty:  [['take-attendance','🧑‍🏫','Attendance'],['students','🎓','Students'],['issues','⚠️','Issues']],
-  hod:      [['dashboard','🏠','Home'],['students','🎓','People'],['register-user','➕','Register'],['approvals','✅','Approvals'],['audit','📜','Activity']]
+  student: [
+    ['attendance', '📊', 'Attendance'],
+    ['profile', '👤', 'Profile'],
+    ['password', '🔒', 'Security']
+  ],
+  security: [
+    ['scan', '📷', 'Scan'],
+    ['log', '🕒', 'Today']
+  ],
+  faculty: [
+    ['take-attendance', '🧑‍🏫', 'Attendance'],
+    ['students', '🎓', 'Students'],
+    ['issues', '⚠️', 'Issues']
+  ],
+  hod: [
+    ['dashboard', '🏠', 'Home'],
+    ['students', '🎓', 'People'],
+    ['register-user', '➕', 'Register'],
+    ['approvals', '✅', 'Approvals'],
+    ['audit', '📜', 'Activity']
+  ]
 };
+
 let ME = null;
+
 const READY = (async function buildShell() {
   const role = document.body.dataset.role;
   if (!role) return null;
+
   ME = await api('/api/auth/me');
-  if (ME.role !== role && !(role === 'faculty' && ME.role === 'hod' && document.body.dataset.allowHod)) { location.href = ROOT + ME.home; return new Promise(() => {}); }
-  const top = document.createElement('div'); top.className = 'topbar';
-  top.innerHTML = `<div class="brand"><div class="logo">V</div><span>VIT Pune</span></div>
-    <div class="who"><div><b>${esc(ME.name)}</b><small>${esc(ME.tag)}</small></div><div class="avatar">${esc(initials(ME.name))}</div></div>`;
-  const nav = document.createElement('nav'); nav.className = 'nav';
-  nav.innerHTML = NAV[role].map(([f, ic, l]) => `<a href="${ROOT}${role}/${f}.html" class="${f === document.body.dataset.active ? 'active' : ''}"><span class="ic">${ic}</span>${l}</a>`).join('')
-    + `<a href="#" id="signout"><span class="ic">🚪</span>Sign out</a>`;
-  document.body.prepend(nav); document.body.prepend(top);
-  $('#signout').onclick = async e => { e.preventDefault(); await api('/api/auth/logout', { method: 'POST', quiet401: true }); location.href = ROOT + 'auth/login.html'; };
+
+  if (
+    ME.role !== role &&
+    !(role === 'faculty' && ME.role === 'hod' && document.body.dataset.allowHod)
+  ) {
+    location.href = ROOT + ME.home;
+    return new Promise(() => {});
+  }
+
+  const top = document.createElement('div');
+  top.className = 'topbar';
+  top.innerHTML = `
+    <div class="brand">
+      <div class="logo">V</div>
+      <span>VIT Pune</span>
+    </div>
+    <div class="who">
+      <div>
+        <b>${esc(ME.name)}</b>
+        <small>${esc(ME.tag)}</small>
+      </div>
+      <div class="avatar">${esc(initials(ME.name))}</div>
+    </div>`;
+
+  const nav = document.createElement('nav');
+  nav.className = 'nav';
+
+  nav.innerHTML = NAV[role].map(([f, ic, l]) =>
+    `<a href="${ROOT}${role}/${f}.html" class="${f === document.body.dataset.active ? 'active' : ''}">
+      <span class="ic">${ic}</span>${l}
+    </a>`
+  ).join('') +
+    `<a href="#" id="signout"><span class="ic">🚪</span>Sign out</a>`;
+
+  document.body.prepend(nav);
+  document.body.prepend(top);
+
+  $('#signout').onclick = async e => {
+    e.preventDefault();
+    await api('/api/auth/logout', {
+      method: 'POST',
+      quiet401: true
+    });
+    location.href = ROOT + 'auth/login.html';
+  };
+
   return ME;
 })();
 
-/* ---------- toast + modal ---------- */
+/* ---------- Toast and modal ---------- */
 function toast(msg) {
-  let t = $('#toast'); if (!t) { t = document.createElement('div'); t.id = 'toast'; t.className = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
-  t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 3200);
+  let t = $('#toast');
+
+  if (!t) {
+    t = document.createElement('div');
+    t.id = 'toast';
+    t.className = 'toast';
+    t.setAttribute('role', 'status');
+    document.body.appendChild(t);
+  }
+
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.classList.remove('show'), 3200);
 }
+
 const openModal = id => $('#' + id).classList.add('show');
 const closeModal = id => $('#' + id).classList.remove('show');
 
-/* ---------- camera ----------
-   Frames are captured UNMIRRORED (the server expects that); the preview is mirrored like a selfie. */
-async function startCamera(box) {
+/* ---------- Camera ---------- */
+
+/*
+ * The preview may be mirrored for a selfie, but captured frames are not
+ * mirrored. The server receives the original camera orientation.
+ *
+ * Uses deviceId when available and facingMode as a fallback.
+ */
+async function startCamera(box, opts = {}) {
+  const cam = {
+    video: null,
+    stream: null,
+    live: false,
+    facing: opts.facing || 'user',
+    devices: [],
+    deviceIndex: -1
+  };
+
   const ph = box.querySelector('.ph');
-  try {
-    if (!navigator.mediaDevices) throw new Error('no camera api');
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
-    const v = document.createElement('video'); v.autoplay = true; v.playsInline = true; v.muted = true; v.srcObject = stream;
-    box.classList.add('mirror'); box.prepend(v); if (ph) ph.classList.add('hide');
-    await new Promise(r => v.onloadedmetadata = r);
-    return { video: v, stream, live: true };
-  } catch (e) {
-    if (ph) ph.innerHTML = 'Camera is not available.<br>Allow camera access in the browser, and open this site as <b>localhost</b> or https.';
-    return { video: null, live: false };
+
+  async function listCameras() {
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      cam.devices = devices.filter(d => d.kind === 'videoinput');
+
+      if (cam.video && cam.video.srcObject) {
+        const track = cam.video.srcObject.getVideoTracks()[0];
+        const settings = track && track.getSettings ? track.getSettings() : {};
+        const index = cam.devices.findIndex(
+          d => d.deviceId && d.deviceId === settings.deviceId
+        );
+
+        if (index >= 0) cam.deviceIndex = index;
+      }
+    } catch (_) {
+      cam.devices = [];
+    }
+  }
+
+  async function open() {
+    stopCamera(cam);
+
+    const oldVideo = box.querySelector('video');
+    if (oldVideo) oldVideo.remove();
+
+    cam.video = null;
+    cam.live = false;
+
+    try {
+      if (
+        !navigator.mediaDevices ||
+        !navigator.mediaDevices.getUserMedia
+      ) {
+        throw new Error('Camera API unavailable');
+      }
+
+      const width = opts.hires ? 3840 : 1280;
+      const height = opts.hires ? 2160 : 720;
+      let stream = null;
+
+      /* First try the specifically selected camera. */
+      if (
+        cam.devices.length > 0 &&
+        cam.deviceIndex >= 0 &&
+        cam.devices[cam.deviceIndex] &&
+        cam.devices[cam.deviceIndex].deviceId
+      ) {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              deviceId: {
+                exact: cam.devices[cam.deviceIndex].deviceId
+              },
+              width: { ideal: width },
+              height: { ideal: height }
+            },
+            audio: false
+          });
+        } catch (_) {
+          stream = null;
+        }
+      }
+
+      /* Otherwise ask for the preferred front or rear camera. */
+      if (!stream) {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              facingMode: { ideal: cam.facing },
+              width: { ideal: width },
+              height: { ideal: height }
+            },
+            audio: false
+          });
+        } catch (_) {
+          /* Fallback for browsers with limited facingMode support. */
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: true,
+            audio: false
+          });
+        }
+      }
+
+      const video = document.createElement('video');
+      video.autoplay = true;
+      video.playsInline = true;
+      video.setAttribute('playsinline', '');
+      video.muted = true;
+      video.srcObject = stream;
+
+      box.classList.toggle('mirror', cam.facing === 'user');
+      box.prepend(video);
+
+      if (ph) ph.classList.add('hide');
+
+      await new Promise((resolve, reject) => {
+        if (video.readyState >= 1) {
+          resolve();
+          return;
+        }
+
+        video.onloadedmetadata = resolve;
+        video.onerror = () => reject(
+          new Error('Could not load camera video')
+        );
+      });
+
+      await video.play();
+
+      Object.assign(cam, {
+        video,
+        stream,
+        live: true
+      });
+
+      await listCameras();
+    } catch (e) {
+      stopCamera(cam);
+      cam.video = null;
+      cam.live = false;
+
+      const failedVideo = box.querySelector('video');
+      if (failedVideo) failedVideo.remove();
+
+      if (ph) {
+        ph.classList.remove('hide');
+        ph.textContent =
+          'Camera unavailable. Allow camera access and open this website using HTTPS. Check your browser camera permissions and try again.';
+      }
+    }
+  }
+
+  await open();
+
+  if (cam.live && !opts.noFlip) {
+    await listCameras();
+
+    if (cam.devices.length > 1) {
+      let button = box.querySelector('.cam-flip');
+
+      if (!button) {
+        button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'cam-flip';
+        button.setAttribute('aria-label', 'Switch camera');
+        button.title = 'Switch front/rear camera';
+        button.textContent = '🔄';
+
+        button.onclick = async e => {
+          e.preventDefault();
+          e.stopPropagation();
+
+          if (cam.devices.length < 2) return;
+
+          const current = cam.deviceIndex >= 0
+            ? cam.deviceIndex
+            : 0;
+
+          cam.deviceIndex = (current + 1) % cam.devices.length;
+
+          const label = (
+            cam.devices[cam.deviceIndex].label || ''
+          ).toLowerCase();
+
+          if (/back|rear|environment|world/.test(label)) {
+            cam.facing = 'environment';
+          } else if (/front|user|facetime/.test(label)) {
+            cam.facing = 'user';
+          } else {
+            cam.facing =
+              cam.facing === 'user' ? 'environment' : 'user';
+          }
+
+          await open();
+          await listCameras();
+
+          if (!cam.live) {
+            toast(
+              'Could not switch camera. Check camera permission and try again.'
+            );
+          }
+        };
+
+        box.appendChild(button);
+      }
+    }
+  }
+
+  return cam;
+}
+
+function stopCamera(cam) {
+  if (cam && cam.stream) {
+    cam.stream.getTracks().forEach(track => track.stop());
+    cam.stream = null;
   }
 }
-function stopCamera(cam) { if (cam && cam.stream) cam.stream.getTracks().forEach(t => t.stop()); }
+
 function grabFrame(cam, maxW = 640, quality = 0.85) {
-  return new Promise(res => {
-    const v = cam.video, k = Math.min(1, maxW / (v.videoWidth || maxW));
-    const c = document.createElement('canvas'); c.width = Math.round((v.videoWidth || 640) * k); c.height = Math.round((v.videoHeight || 480) * k);
-    c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
-    c.toBlob(b => res(b), 'image/jpeg', quality);
+  return new Promise(resolve => {
+    const video = cam.video;
+
+    if (!video || !video.videoWidth || !video.videoHeight) {
+      resolve(null);
+      return;
+    }
+
+    const width = video.videoWidth;
+    const height = video.videoHeight;
+    const scale = Math.min(1, maxW / width);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
+
+    const context = canvas.getContext('2d');
+
+    if (!context) {
+      resolve(null);
+      return;
+    }
+
+    context.drawImage(
+      video,
+      0,
+      0,
+      canvas.width,
+      canvas.height
+    );
+
+    canvas.toBlob(
+      blob => resolve(blob),
+      'image/jpeg',
+      quality
+    );
   });
 }
-/* no camera? pick a photo from the device instead */
+
+/* Fallback: take a photo from the device. */
 function pickPhoto() {
-  return new Promise(res => {
-    const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.capture = 'user';
-    i.onchange = () => res(i.files[0] || null); i.click();
+  return new Promise(resolve => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.capture = 'user';
+
+    input.onchange = () => resolve(input.files[0] || null);
+    input.click();
   });
 }
-const blobUrl = b => URL.createObjectURL(b);
+
+const blobUrl = blob => URL.createObjectURL(blob);
+
+/* ---------- Installable app (PWA) ---------- */
+if (
+  'serviceWorker' in navigator &&
+  (
+    location.protocol === 'https:' ||
+    location.hostname === 'localhost'
+  )
+) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}
