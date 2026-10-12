@@ -213,11 +213,26 @@ async function startCamera(box, opts = {}) {
   }
 
   async function open() {
-    stopCamera(cam);
-    const oldVideo = box.querySelector('video');
-    if (oldVideo) oldVideo.remove();
-    cam.video = null;
-    cam.live = false;
+    const oldStream = cam.stream;
+cam.stream = null;
+cam.live = false;
+
+if (oldStream) {
+  oldStream.getTracks().forEach(track => track.stop());
+}
+
+const oldVideo = box.querySelector('video');
+
+if (oldVideo) {
+  oldVideo.pause();
+  oldVideo.srcObject = null;
+  oldVideo.remove();
+}
+
+cam.video = null;
+
+// Give the mobile browser time to release the previous camera.
+await new Promise(resolve => setTimeout(resolve, 300));
 
     try {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
