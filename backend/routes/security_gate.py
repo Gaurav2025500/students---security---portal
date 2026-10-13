@@ -25,10 +25,9 @@ def _challenge_kinds():
 @login_required("security")
 def challenge():
     """Fast mode: just says so. Strict mode: a fresh signed challenge per scan."""
-  if C.LIVENESS_MODE != "challenge":
+    if C.LIVENESS_MODE != "challenge":
         return jsonify(mode="passive")
     return jsonify(mode="challenge", **liveness.make_challenge(secret_key(), kinds=_challenge_kinds()))
-
 
 def _log(result, user_id=None, direction=None, score=None, note=None):
     db.run("INSERT INTO scan_log (scanned_by, matched_user_id, direction, result, score, note, created_at) VALUES (?,?,?,?,?,?,?)",
