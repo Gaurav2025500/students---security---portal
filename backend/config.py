@@ -15,8 +15,7 @@ DB_PATH = Path(
 )
 
 SCHEMA_PATH = ROOT_DIR / "database" / "schema.sql"
-
-STORAGE_DIR = BACKEND_DIR / "storage"
+STORAGE_DIR = Path(os.getenv("UIVP_STORAGE", BACKEND_DIR / "storage"))
 
 
 COLLEGE_NAME = "VIT Pune"
