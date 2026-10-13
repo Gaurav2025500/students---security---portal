@@ -85,7 +85,7 @@ def _state(uid):
 def probe():
     """One small frame in, one small answer out.  state = no_face | adjust | checking | cooldown | final
     The page just keeps sending frames; the server decides when it is sure."""
-    if cfg.LIVENESS_MODE == "challenge":
+    if C.LIVENESS_MODE == "challenge":
         return err("Auto scan is off in strict mode. Use the Verify button.")
     direction = request.form.get("direction", "entry")
     if direction not in ("entry", "exit"):
@@ -130,7 +130,7 @@ def scan():
     direction = request.form.get("direction", "entry")
     if direction not in ("entry", "exit"):
         return err("Choose entry or exit.")
-    strict = cfg.LIVENESS_MODE == "challenge"
+    strict = C.LIVENESS_MODE == "challenge"
     kind = None
     if strict:
         try:
