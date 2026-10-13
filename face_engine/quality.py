@@ -34,7 +34,7 @@ def pose_label(yaw):
     return "left" if yaw > 0 else "right"
 
 
-def assess(img, face, min_px=C.MIN_FACE_PX):
+def _assess(img, face, min_px, blur_min, bright_min, bright_max, glare_max, max_yaw):
     H, W = img.shape[:2]
     x, y, w, h = face.box
     issues = []
@@ -50,18 +50,34 @@ def assess(img, face, min_px=C.MIN_FACE_PX):
     bright = float(g.mean())
     glare = float((g > 245).mean())
     yaw = yaw_ratio(face.lm)
-    if blur < C.BLUR_MIN:
+    if blur < blur_min:
         issues.append("blurry")
-    if bright < C.BRIGHT_MIN:
+    if bright < bright_min:
         issues.append("too_dark")
-    if bright > C.BRIGHT_MAX:
+    if bright > bright_max:
         issues.append("too_bright")
-    if glare > C.GLARE_MAX:
+    if glare > glare_max:
         issues.append("glare")
-    if abs(yaw) > C.MAX_ABS_YAW:
+    if abs(yaw) > max_yaw:
         issues.append("head_turned")
     return dict(ok=not issues, issues=issues, blur=blur, brightness=bright, glare=glare, yaw=yaw,
                 size=min(w, h), pose=pose_label(yaw))
+
+
+def assess(img, face, min_px=C.MIN_FACE_PX):
+    """Strict check used at REGISTRATION: the stored template must be good."""
+    return _assess(img, face, min_px, C.BLUR_MIN, C.BRIGHT_MIN, C.BRIGHT_MAX, C.GLARE_MAX, C.MAX_ABS_YAW)
+
+
+def assess_scan(img, face):
+    """Gentler check used at the GATE: video frames are softer, and a missed scan is worse than a soft frame."""
+    return _assess(img, face, C.SCAN_MIN_FACE_PX, C.SCAN_BLUR_MIN, C.SCAN_BRIGHT_MIN, C.SCAN_BRIGHT_MAX,
+                   C.SCAN_GLARE_MAX, C.SCAN_MAX_ABS_YAW)
+
+
+def quality_weight(q):
+    """Bigger and sharper faces count more when several frames are averaged."""
+    return 0.15 + min(q["size"], 220) / 220.0 * min(q["blur"], 120.0) / 120.0
 
 
 def explain(issues):
