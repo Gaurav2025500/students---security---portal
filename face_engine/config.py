@@ -16,7 +16,6 @@ SFACE = dict(file="face_recognition_sface_2021dec.onnx", size=38696353,
 DETECT_SCORE = 0.85          # minimum detector confidence
 NMS_IOU = 0.3
 GROUP_DETECT_SCORE = 0.70    # class photos: faces are smaller, accept a little less
-GROUP_MAX_SIDE = 1920        # class photos are resized so the long side is at most this
 
 # Photo quality (registration + scanning)
 MIN_FACE_PX = 90             # face box width/height in pixels
@@ -50,3 +49,31 @@ LIVENESS_MIN_FACE_RATIO = 0.6   # share of frames that must contain a face
 LIVENESS_SAME_PERSON = 0.40     # every pair of frames must be at least this alike (strangers are usually < 0.30)
 LIVENESS_MIN_MOTION = 0.6       # average pixel change between frames (a frozen photo is ~0)
 CHALLENGE_TTL_SECONDS = 60
+
+# ---- Gate scan (fast path): 3 frames, one request ----
+SCAN_EMBED_FRAMES = 3        # best frames used for the match
+SCAN_TTA = True              # also embed the mirrored face (a bit slower, more stable)
+SCAN_MIN_FACE_PX = 48        # scan frames come from video, so they are judged more gently than registration photos
+SCAN_BLUR_MIN = 12.0
+SCAN_BRIGHT_MIN, SCAN_BRIGHT_MAX = 25, 245
+SCAN_GLARE_MAX = 0.25
+SCAN_MAX_ABS_YAW = 0.60
+# Strict mode (unattended scanner): head-turn challenge. Blink is added only when MediaPipe is installed,
+# because the OpenCV fallback is not reliable enough to judge a blink.
+CHALLENGE_KINDS = ("turn_left", "turn_right")
+
+# ---- Class photos (60-70 students) ----
+CLASS_MAX_PHOTOS = 6
+CLASS_DECODE_MAX_SIDE = 3200   # keep detail: faces at the back are small
+GROUP_FULL_SIDE = 1280         # pass 1: whole photo shrunk to this (finds close, big faces)
+GROUP_TILE_W, GROUP_TILE_H = 1100, 800   # pass 2: native-resolution tiles (finds small faces)
+GROUP_OVERLAP = 0.25
+GROUP_TTA = False              # 70 faces: skip the mirrored copy to halve the time
+
+# ---- Hands-free auto scan (phone-lock style): one small frame at a time, stop as soon as it is sure ----
+PROBE_DETECT_W = 320          # find the face on a 320 px copy (fast); recognise from the full-size frame
+PROBE_TTA = False             # single frame: skip the mirrored copy for speed
+PROBE_ACCEPT = 0.52           # score at or above this (and a clear lead) is accepted from ONE frame
+PROBE_CONFIRM_SECONDS = 2.0   # between MATCH_THRESHOLD and PROBE_ACCEPT, the same person must show up in 2 frames within this time
+PROBE_MISS_LIMIT = 3          # face seen but not recognised this many frames in a row -> "no match"
+PROBE_COOLDOWN = 3.0          # after a result, ignore the same face for this long (it re-arms the moment the face leaves)
