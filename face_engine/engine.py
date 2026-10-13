@@ -1,28 +1,30 @@
-"""One object the backend talks to. Put the pieces together:
-   FaceEngine.enroll(...)          registration
-   FaceEngine.scan(...)            security gate: liveness + who is it
-   FaceEngine.class_attendance()   faculty: class photos -> who is present
+"""One object the backend talks to:
+   FaceEngine.enroll(...)            registration
+   FaceEngine.scan(...)              security gate: who is it (fast: 3 frames)
+   FaceEngine.class_attendance(...)  faculty: class photos -> who is present
 You can pass your own detector/embedder/eyes (used by the tests)."""
+import time
+from collections import Counter
 import cv2
 import numpy as np
 from . import config as C
 from . import enroll as _enroll
 from . import liveness
 from .gallery import Gallery
-from .quality import assess, explain, pose_label
+from .quality import assess_scan, explain, quality_weight, ISSUE_TEXT
 
 MAX_SIDE = 1600
 
 
-def decode_image(data: bytes):
-    """bytes -> BGR image (or None). Big photos are shrunk so scans stay fast."""
+def decode_image(data: bytes, max_side=MAX_SIDE):
+    """bytes -> BGR image (or None). Big photos are shrunk so scans stay fast; class photos keep more detail."""
     arr = np.frombuffer(data, dtype=np.uint8)
     img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
     if img is None:
         return None
     h, w = img.shape[:2]
-    if max(h, w) > MAX_SIDE:
-        k = MAX_SIDE / max(h, w)
+    if max_side and max(h, w) > max_side:
+        k = max_side / max(h, w)
         img = cv2.resize(img, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
     return img
 
@@ -45,6 +47,12 @@ class FaceEngine:
             from .eyes import EyeAnalyzer
             self._eyes = EyeAnalyzer()
 
+    def warmup(self):
+        self._load()
+        from .embedder import warmup
+        if hasattr(self._embedder, "_rec"):
+            warmup(self._embedder)
+
     @property
     def eye_method(self):
         self._load()
@@ -63,51 +71,95 @@ class FaceEngine:
         return sorted(hits.items(), key=lambda x: -x[1])
 
     # ---------- security gate ----------
-    def scan(self, frames, challenge_kind, allowed_users=None):
-        """frames: list of BGR images captured over ~2.5 s (NOT mirrored).
-        Returns dict(live, live_reasons, decision, user_id, score, margin, messages)."""
+    def scan(self, frames, challenge_kind=None, allowed_users=None):
+        """frames: BGR images from the camera (NOT mirrored).
+        challenge_kind=None  -> FAST mode: ~3 frames, no action asked of the person (a guard is watching).
+        challenge_kind=...   -> STRICT mode: many frames, the person must do the challenge (blink / turn head).
+        Returns dict(live, live_reasons, decision, user_id, score, margin, debug)."""
         self._load()
-        infos, good = [], []
+        t0 = time.perf_counter()
+        strict = challenge_kind is not None
+        infos, cands, why = [], [], Counter()
         for img in frames:
             info = dict(face=False, yaw=0.0, open=False, closed=False, emb=None, thumb=None)
             if img is not None:
                 faces = self._detector.detect(img)
-                if faces:
+                if not faces:
+                    why["no_face"] += 1
+                else:
                     f = faces[0]
-                    others = any(o.area > 0.5 * f.area for o in faces[1:])
-                    q = assess(img, f, min_px=60)
-                    e = self._eyes.analyze(img, f)
-                    x, y, w, h = f.box
-                    crop = img[max(0, y):y + h, max(0, x):x + w]
-                    if crop.size and not others:
-                        info.update(face=True, yaw=q["yaw"], open=e["is_open"], closed=e["is_closed"],
-                                    thumb=cv2.resize(cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY), (64, 64)))
-                        if q["ok"] or q["issues"] == ["head_turned"]:
-                            good.append((q["blur"] * q["size"], img, f, info))
+                    if any(o.area > 0.5 * f.area for o in faces[1:]):
+                        why["multiple_people"] += 1
+                    else:
+                        q = assess_scan(img, f)
+                        x, y, w, h = f.box
+                        crop = img[max(0, y):y + h, max(0, x):x + w]
+                        if crop.size:
+                            info.update(face=True, yaw=q["yaw"], thumb=cv2.resize(cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY), (64, 64)))
+                            if challenge_kind == "blink":          # eye state is only needed for the blink challenge
+                                e = self._eyes.analyze(img, f)
+                                info.update(open=e["is_open"], closed=e["is_closed"])
+                            if q["ok"]:
+                                cands.append((quality_weight(q), img, f, info))
+                            else:
+                                for i in q["issues"]:
+                                    why[i] += 1
             infos.append(info)
-        # embed up to 8 frames spread over the whole recording: this both gives a stable average
-        # and lets the liveness check notice if a different person steps in half-way
-        vecs = []
-        if good:
-            for k in np.linspace(0, len(good) - 1, min(8, len(good))).round().astype(int):
-                _, img, f, info = good[k]
-                info["emb"] = self._embedder.embed(img, f)
-                vecs.append(info["emb"])
-        live = liveness.evaluate(infos, challenge_kind)
-        out = dict(live=live["ok"], live_reasons=live["reasons"], decision="no_match", user_id=None, score=0.0, margin=0.0)
+
+        # choose which frames to embed
+        if strict:      # spread over the recording so a person swap half-way is noticed
+            chosen = [cands[k] for k in np.linspace(0, len(cands) - 1, min(8, len(cands))).round().astype(int)] if cands else []
+        else:           # fast: the best few frames
+            chosen = sorted(cands, key=lambda t: -t[0])[:C.SCAN_EMBED_FRAMES]
+        vecs, weights = [], []
+        for wgt, img, f, info in chosen:
+            info["emb"] = self._embedder.embed(img, f, tta=C.SCAN_TTA)
+            vecs.append(info["emb"]); weights.append(wgt)
+
+        live = liveness.evaluate(infos, challenge_kind) if strict else liveness.evaluate_passive(infos)
+        debug = dict(frames=len(frames), used=len(vecs), issues=dict(why))
+        out = dict(live=live["ok"], live_reasons=list(live["reasons"]), decision="no_match", user_id=None,
+                   score=0.0, margin=0.0, debug=debug)
         if not vecs:
-            out["live_reasons"] = out["live_reasons"] or ["No clear face found. Move closer and face the camera."]
+            top = why.most_common(1)[0][0] if why else "no_face"
+            out["live"] = False
+            out["live_reasons"] = explain([top]) or ["No clear face found."]
+            debug["ms"] = round((time.perf_counter() - t0) * 1000)
             return out
-        v = np.mean(vecs, axis=0)
+        v = np.average(np.stack(vecs), axis=0, weights=weights)
         v /= np.linalg.norm(v) + 1e-9
         out.update(self.gallery.identify(v, only=allowed_users))
         out["vector"] = v
+        debug["ms"] = round((time.perf_counter() - t0) * 1000)
         return out
+
+    # ---------- hands-free auto scan: ONE small frame ----------
+    def probe(self, img, allowed_users=None):
+        """Look at one frame. Returns dict(face=False) when nobody is there, dict(face=True, hint=...) when the face is
+        not usable yet (too small, blurry, two people), otherwise the match result for that frame. Needs no button press."""
+        self._load()
+        t0 = time.perf_counter()
+        if img is None:
+            return dict(face=False)
+        faces = self._detector.detect(img, max_w=C.PROBE_DETECT_W)
+        if not faces:
+            return dict(face=False)
+        f = faces[0]
+        if any(o.area > 0.5 * f.area for o in faces[1:]):
+            return dict(face=True, hint=ISSUE_TEXT["multiple_people"])
+        q = assess_scan(img, f)
+        if not q["ok"]:
+            return dict(face=True, hint=ISSUE_TEXT.get(q["issues"][0], "Hold still and face the camera."), issues=q["issues"])
+        vec = self._embedder.embed(img, f, tta=C.PROBE_TTA)
+        res = self.gallery.identify(vec, only=allowed_users)
+        res.update(face=True, hint=None, ms=round((time.perf_counter() - t0) * 1000))
+        return res
 
     # ---------- class attendance ----------
     def class_attendance(self, images, allowed_users=None):
-        """images: 1-3 class photos. Returns dict(present={user_id: score}, faces_found, unmatched)."""
+        """images: 1-6 class photos. Returns dict(present={user_id: score}, faces_found, unmatched, ms)."""
         self._load()
+        t0 = time.perf_counter()
         present, found, matched = {}, 0, 0
         for img in images:
             if img is None:
@@ -115,8 +167,9 @@ class FaceEngine:
             faces, base = self._detector.detect_group(img)
             faces = [f for f in faces if min(f.box[2], f.box[3]) >= C.MIN_FACE_PX_GROUP]
             found += len(faces)
-            vecs = [self._embedder.embed(base, f) for f in faces]
+            vecs = [self._embedder.embed(base, f, tta=C.GROUP_TTA) for f in faces]
             for fi, uid, score in self.gallery.match_group(vecs, only=allowed_users):
                 matched += 1
                 present[uid] = max(present.get(uid, 0.0), score)
-        return dict(present=present, faces_found=found, unmatched=max(0, found - matched))
+        return dict(present=present, faces_found=found, unmatched=max(0, found - matched),
+                    ms=round((time.perf_counter() - t0) * 1000))
