@@ -76,4 +76,6 @@ PROBE_TTA = False             # single frame: skip the mirrored copy for speed
 PROBE_ACCEPT = 0.52           # score at or above this (and a clear lead) is accepted from ONE frame
 PROBE_CONFIRM_SECONDS = 2.0   # between MATCH_THRESHOLD and PROBE_ACCEPT, the same person must show up in 2 frames within this time
 PROBE_MISS_LIMIT = 3          # face seen but not recognised this many frames in a row -> "no match"
-PROBE_COOLDOWN = 3.0          # after a result, ignore the same face for this long (it re-arms the moment the face leaves)
+PROBE_COOLDOWN = 3.0       # after a result, ignore the same face for this long (it re-arms the moment the face leaves)
+
+LIVENESS_MODE = "passive"
