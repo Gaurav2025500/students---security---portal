@@ -1,4 +1,4 @@
-```python
+
 """One object the backend talks to:
    FaceEngine.enroll(...)            registration
    FaceEngine.scan(...)              security gate: who is it (fast: 3 frames)
@@ -336,4 +336,4 @@ class FaceEngine:
             "unmatched": max(0, faces_found - matched),
             "ms": round((time.perf_counter() - t0) * 1000),
         }
-```
+
