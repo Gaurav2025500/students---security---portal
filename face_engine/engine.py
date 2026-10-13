@@ -113,7 +113,7 @@ class FaceEngine:
             chosen = sorted(cands, key=lambda t: -t[0])[:C.SCAN_EMBED_FRAMES]
         vecs, weights = [], []
         for wgt, img, f, info in chosen:
-            info["emb"] = self._embedder.embed(img, f, tta=C.SCAN_TTA)
+            info["emb"] = self._embedder.embed(img, f)      
             vecs.append(info["emb"]); weights.append(wgt)
 
         live = liveness.evaluate(infos, challenge_kind) if strict else liveness.evaluate_passive(infos)
@@ -150,7 +150,7 @@ class FaceEngine:
         q = assess_scan(img, f)
         if not q["ok"]:
             return dict(face=True, hint=ISSUE_TEXT.get(q["issues"][0], "Hold still and face the camera."), issues=q["issues"])
-        vec = self._embedder.embed(img, f, tta=C.PROBE_TTA)
+        vec = self._embedder.embed(img, f)
         res = self.gallery.identify(vec, only=allowed_users)
         res.update(face=True, hint=None, ms=round((time.perf_counter() - t0) * 1000))
         return res
@@ -167,7 +167,7 @@ class FaceEngine:
             faces, base = self._detector.detect_group(img)
             faces = [f for f in faces if min(f.box[2], f.box[3]) >= C.MIN_FACE_PX_GROUP]
             found += len(faces)
-            vecs = [self._embedder.embed(base, f, tta=C.GROUP_TTA) for f in faces]
+            vecs = [self._embedder.embed(base, f) for f in faces]
             for fi, uid, score in self.gallery.match_group(vecs, only=allowed_users):
                 matched += 1
                 present[uid] = max(present.get(uid, 0.0), score)
