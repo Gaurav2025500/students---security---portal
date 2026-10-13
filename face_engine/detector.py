@@ -42,32 +42,55 @@ class FaceDetector:
         lm = lm / scale + np.array([ox, oy], dtype=np.float32)
         return Face(box=box, lm=lm.astype(np.float32), score=float(row[14]), row=row, src=src)
 
-    def detect(self, img, score=None):
-        """Faces in one photo, biggest first."""
-        rows = self._raw(img, C.DETECT_SCORE if score is None else score)
-        faces = [self._to_face(r) for r in rows]
+    def detect(self, img, score=None, max_w=None):
+        """Faces in one photo, biggest first. With max_w the search runs on a smaller copy (much faster);
+        the returned boxes and landmarks are still in the coordinates of the photo you passed in."""
+        thr = C.DETECT_SCORE if score is None else score
+        H, W = img.shape[:2]
+        if max_w and W > max_w:
+            k = max_w / float(W)
+            small = cv2.resize(img, (max_w, max(1, int(round(H * k)))), interpolation=cv2.INTER_AREA)
+            faces = []
+            for r in self._raw(small, thr):
+                r = r.copy()
+                r[:14] = r[:14] / k
+                faces.append(self._to_face(r))
+        else:
+            faces = [self._to_face(r) for r in self._raw(img, thr)]
         return sorted(faces, key=lambda f: -f.area)
 
+    @staticmethod
+    def _starts(total, size, overlap):
+        if total <= size:
+            return [0]
+        step = max(1, int(size * (1 - overlap)))
+        s = list(range(0, total - size, step))
+        s.append(total - size)
+        return s
+
     def detect_group(self, img):
-        """Class photo: run on the whole photo and on 4 overlapping, enlarged tiles
-        so small faces at the back are found, then merge duplicates."""
-        h, w = img.shape[:2]
-        k = min(1.0, C.GROUP_MAX_SIDE / max(h, w))
-        base = cv2.resize(img, None, fx=k, fy=k, interpolation=cv2.INTER_AREA) if k < 1.0 else img
-        H, W = base.shape[:2]
-        found = [self._to_face(r, src=base) for r in self._raw(base, C.GROUP_DETECT_SCORE)]
-        tw, th = int(W * 0.6), int(H * 0.6)
-        for ox in (0, W - tw):
-            for oy in (0, H - th):
-                tile = base[oy:oy + th, ox:ox + tw]
-                s = float(np.clip(C.GROUP_MAX_SIDE / max(tw, th), 1.0, 2.5))
-                big = cv2.resize(tile, None, fx=s, fy=s, interpolation=cv2.INTER_CUBIC) if s > 1.0 else tile
-                for r in self._raw(big, C.GROUP_DETECT_SCORE):
-                    found.append(self._to_face(r, src=big, offset=(ox, oy), scale=s))
+        """Class photo. Pass 1: the whole photo shrunk (close, big faces). Pass 2: overlapping tiles at the photo's
+        NATIVE resolution (small faces at the back keep all their detail). Duplicates are merged."""
+        H, W = img.shape[:2]
+        found = []
+        k = min(1.0, C.GROUP_FULL_SIDE / max(H, W))
+        small = cv2.resize(img, None, fx=k, fy=k, interpolation=cv2.INTER_AREA) if k < 1.0 else img
+        for r in self._raw(small, C.GROUP_DETECT_SCORE):
+            r = r.copy()
+            r[:14] = r[:14] / k                      # back to native-photo coordinates
+            found.append(self._to_face(r, src=img))
+        if max(H, W) > 1400:
+            for oy in self._starts(H, C.GROUP_TILE_H, C.GROUP_OVERLAP):
+                for ox in self._starts(W, C.GROUP_TILE_W, C.GROUP_OVERLAP):
+                    tile = img[oy:oy + C.GROUP_TILE_H, ox:ox + C.GROUP_TILE_W]
+                    for r in self._raw(tile, C.GROUP_DETECT_SCORE):
+                        found.append(self._to_face(r, src=tile, offset=(ox, oy)))
         if not found:
-            return [], base
+            return [], img
         boxes = [list(f.box) for f in found]
         scores = [f.score for f in found]
         keep = cv2.dnn.NMSBoxes(boxes, scores, C.GROUP_DETECT_SCORE, 0.35)
         keep = np.array(keep).reshape(-1).tolist()
-        return [found[i] for i in keep], base
+        return [found[i] for i in keep], img
+
+
