@@ -109,6 +109,10 @@ def student():
                     VALUES ('student',?,?,?,?,?,'approved')""",
                  (c["name"], c["email"], c["mobile"], generate_password_hash(f["password"]), c["department"]))
     now_ts = db.now_iso()
+    uid = db.run("""INSERT INTO users (role,name,email,mobile,password_hash,department,status)
+                    VALUES ('student',?,?,?,?,?,'approved')""",
+                 (c["name"], c["email"], c["mobile"], generate_password_hash(f["password"]), c["department"]))
+    now_ts = db.now_iso()
     db.run("""INSERT INTO students (user_id,prn,roll_no,year,division,id_card,dup_note,consent_at,approved_at)
               VALUES (?,?,?,?,?,?,?,?,?)""", (uid, c["prn"], c["roll_no"], c["year"], c["division"], name, note, now_ts, now_ts))
     fs.store_enrollment(uid, result)
