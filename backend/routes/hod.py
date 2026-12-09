@@ -8,6 +8,7 @@ from security import err, login_required, temp_password
 from services import face_service as fs
 from routes.register import validate_student_fields, enroll_or_error, duplicate_note, college_email_ok
 
+
 bp = Blueprint("hod", __name__, url_prefix="/api/hod")
 ROLE_LABEL = {"student": "student", "faculty": "faculty", "security": "security"}
 
@@ -179,3 +180,48 @@ def audit():
     rows = db.many("""SELECT a.created_at, a.action, a.detail, COALESCE(u.name,'System') AS who FROM audit_log a
                       LEFT JOIN users u ON u.id=a.actor_id ORDER BY a.id DESC LIMIT 200""")
     return jsonify(items=[dict(r) for r in rows])
+
+
+@bp.get("/subjects")
+@login_required("hod")
+def list_subjects():
+    subs = db.many("""SELECT s.id, s.name, s.department, s.year, s.faculty_id,
+                             COALESCE(u.name, 'Unassigned') AS faculty_name
+                      FROM subjects s LEFT JOIN users u ON u.id = s.faculty_id
+                      ORDER BY s.department, s.year, s.name""")
+    fac = db.many("SELECT id, name, department FROM users WHERE role='faculty' AND is_active=1 ORDER BY name")
+    return jsonify(subjects=[dict(r) for r in subs], faculty=[dict(r) for r in fac])
+
+
+@bp.post("/subjects")
+@login_required("hod")
+def add_subject():
+    d = request.get_json(silent=True) or {}
+    name = (d.get("name") or "").strip()[:80]
+    dept = (d.get("department") or "").strip()
+    year = (d.get("year") or "").strip()
+    fid = d.get("faculty_id")
+    if not name:
+        return err("Enter the subject name.")
+    if dept not in cfg.DEPARTMENTS or year not in cfg.YEARS:
+        return err("Choose a valid department and year.")
+    fac = db.one("SELECT id FROM users WHERE id=? AND role='faculty' AND is_active=1", (fid,))
+    if not fac:
+        return err("Choose an active faculty member.")
+    sid = db.run("INSERT INTO subjects (name, department, year, faculty_id) VALUES (?,?,?,?)",
+                 (name, dept, year, fac["id"]))
+    db.audit(session["uid"], "add_subject", f"{name} ({dept}, {year})")
+    return jsonify(ok=True, id=sid)
+
+
+@bp.delete("/subjects/<int:sid>")
+@login_required("hod")
+def delete_subject(sid):
+    sub = db.one("SELECT name FROM subjects WHERE id=?", (sid,))
+    if not sub:
+        return err("Subject not found.", 404)
+    if db.one("SELECT 1 FROM class_sessions WHERE subject_id=?", (sid,)):
+        return err("Cannot delete: attendance sessions already exist for this subject.")
+    db.run("DELETE FROM subjects WHERE id=?", (sid,))
+    db.audit(session["uid"], "delete_subject", sub["name"])
+    return jsonify(ok=True)

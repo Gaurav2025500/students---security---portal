@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>VIT Pune — Subjects</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css"></head>
+<body data-role="hod" data-active="subjects" data-root="../">
+<main class="wrap">
+  <h1 class="page-title">Subjects</h1><p class="page-sub">Assign subjects to faculty for each department and year.</p>
+  <div class="card">
+    <h3>Add a subject</h3>
+    <div class="field"><label>Subject name</label><input id="name" maxlength="80" placeholder="e.g. Machine Learning"></div>
+    <div class="grid2">
+      <div class="field"><label>Department</label><select id="dept"></select></div>
+      <div class="field"><label>Year</label><select id="year"></select></div>
+    </div>
+    <div class="field"><label>Faculty</label><select id="fac"></select></div>
+    <button class="btn block" id="addBtn" onclick="addSub()">Add subject</button>
+  </div>
+  <div class="card" style="padding:4px 20px" id="list"><p class="empty"><span class="spin"></span>Loading…</p></div>
+</main>
+<script src="../assets/js/common.js"></script>
+<script>
+  async function load(){
+    const d = await api('/api/hod/subjects');
+    $('#fac').innerHTML = d.faculty.length
+      ? d.faculty.map(f => `<option value="${f.id}">${esc(f.name)} (${esc(f.department || '')})</option>`).join('')
+      : '<option value="">No active faculty</option>';
+    $('#list').innerHTML = d.subjects.length ? d.subjects.map(s => `<div class="row">
+      <div class="grow"><div class="t">${esc(s.name)}</div><div class="s">${esc(s.department)} · ${esc(s.year)} · ${esc(s.faculty_name)}</div></div>
+      <button class="btn small danger" onclick="delSub(${s.id},this)">Delete</button></div>`).join('')
+      : '<p class="empty">No subjects added yet.</p>';
+  }
+  async function addSub(){
+    await guard($('#addBtn'), async () => {
+      await api('/api/hod/subjects', {json:{name:$('#name').value, department:$('#dept').value, year:$('#year').value, faculty_id:+$('#fac').value}});
+      $('#name').value = ''; toast('Subject added'); load();
+    });
+  }
+  async function delSub(id, b){
+    await guard(b, async () => { await api('/api/hod/subjects/' + id, {method:'DELETE'}); toast('Subject deleted'); load(); });
+  }
+  READY.then(async () => {
+    const m = await api('/api/meta');
+    $('#dept').innerHTML = m.departments.map(x => `<option>${esc(x)}</option>`).join('');
+    $('#year').innerHTML = m.years.map(x => `<option ${x==='3rd Year'?'selected':''}>${esc(x)}</option>`).join('');
+    await load();
+  }).catch(e => toast(e.message));
+</script></body></html>

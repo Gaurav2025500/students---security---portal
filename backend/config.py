@@ -43,21 +43,18 @@ YEARS = [
 ]
 
 
-# Registration OTP e-mail
-# Railway uses an HTTPS email API instead of Gmail SMTP.
-
 RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
+RESEND_FROM = os.getenv("RESEND_FROM", "onboarding@resend.dev")
 
-RESEND_FROM = os.getenv(
-    "RESEND_FROM",
-    "onboarding@resend.dev"
-)
+EMAILJS_READY = all(os.getenv(k) for k in (
+    "EMAILJS_SERVICE_ID", "EMAILJS_TEMPLATE_ID", "EMAILJS_PUBLIC_KEY", "EMAILJS_PRIVATE_KEY"
+))
+MAIL_CONFIGURED = bool(RESEND_API_KEY or EMAILJS_READY)
 
 SHOW_OTP_ON_SCREEN = (
     os.getenv("UIVP_SHOW_OTP", "1") == "1"
-    and not RESEND_API_KEY
+    and not MAIL_CONFIGURED
 )
-
 
 OTP_MINUTES = 10
 OTP_MAX_ATTEMPTS = 5

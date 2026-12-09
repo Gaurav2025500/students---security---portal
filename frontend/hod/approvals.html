@@ -21,6 +21,29 @@
       : '<div class="card empty">No one is waiting. New registrations will show up here.</div>';
   }
   function showId(id){ $('#idimg').src = '/api/idcard/' + id; openModal('idm'); }
-  async function act(id, a, b){ await guard(b, async () => { await api('/api/hod/pending/' + id, {json:{action:a}}); toast(a === 'approve' ? 'Student approved' : 'Registration rejected'); load(); }); }
+  async function act(id, a, b) {
+
+  if (a === 'reject') {
+    const confirmed = confirm(
+      'Are you sure you want to reject this student registration?'
+    );
+
+    if (!confirmed) return;
+  }
+
+  await guard(b, async () => {
+    await api('/api/hod/pending/' + id, {
+      json: {action:a}
+    });
+
+    toast(
+      a === 'approve'
+        ? 'Student approved'
+        : 'Registration rejected'
+    );
+
+    load();
+  });
+}
   READY.then(load).catch(e => toast(e.message));
 </script></body></html>

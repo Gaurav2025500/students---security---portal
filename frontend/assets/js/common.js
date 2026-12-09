@@ -5,6 +5,20 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const initials = n => (n || '?').split(' ').filter(w => !w.endsWith('.')).map(w => w[0]).slice(0, 2).join('').toUpperCase();
+// Restore saved theme
+if (localStorage.getItem('uivp-theme') === 'dark') {
+  document.body.classList.add('dark');
+}
+
+// Toggle theme
+function toggleTheme() {
+  document.body.classList.toggle('dark');
+
+  localStorage.setItem(
+    'uivp-theme',
+    document.body.classList.contains('dark') ? 'dark' : 'light'
+  );
+}
 const pctClass = p => p >= 75 ? '' : (p >= 70 ? 'warn' : 'low');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
@@ -79,29 +93,43 @@ async function guard(btn, fn) {
 /* ---------- Page shell ---------- */
 const ROOT = document.body.dataset.root || '../';
 
+
+const ICONS = {
+  chart: '<svg viewBox="0 0 24 24"><path d="M4 19V5 M4 19H21 M9 16V11 M14 16V7 M19 16V3"/></svg>',
+  user: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-5 3-7 8-7s8 2 8 7"/></svg>',
+  shield: '<svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z"/></svg>',
+  camera: '<svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg>',
+  clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  users: '<svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M10 11a4 4 0 1 0 0-8 M20 21v-2a4 4 0 0 0-3-3.87"/></svg>',
+  home: '<svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10H3z M9 20v-7h6v7"/></svg>',
+  check: '<svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg>',
+  logout: '<svg viewBox="0 0 24 24"><path d="M10 17l5-5-5-5 M15 12H3 M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7"/></svg>'
+};
+
 const NAV = {
   student: [
-    ['attendance', '📊', 'Attendance'],
-    ['profile', '👤', 'Profile'],
-    ['password', '🔒', 'Security']
+    ['attendance', 'chart', 'Attendance'],
+    ['profile', 'user', 'Profile'],
+    ['password', 'shield', 'Security']
   ],
   security: [
-    ['scan', '📷', 'Scan'],
-    ['log', '🕒', 'Today']
+    ['scan', 'camera', 'Scan'],
+    ['log', 'clock', 'Today']
   ],
   faculty: [
-    ['take-attendance', '🧑‍🏫', 'Attendance'],
-    ['students', '🎓', 'Students'],
-    ['issues', '⚠️', 'Issues']
+    ['take-attendance', 'camera', 'Attendance'],
+    ['students', 'users', 'Students'],
+    ['issues', 'check', 'Issues']
   ],
   hod: [
-    ['dashboard', '🏠', 'Home'],
-    ['students', '🎓', 'People'],
-    ['register-user', '➕', 'Register'],
-    ['approvals', '✅', 'Approvals'],
-    ['audit', '📜', 'Activity']
+    ['dashboard', 'home', 'Home'],
+    ['students', 'users', 'People'],
+    ['register-user', 'user', 'Register'],
+    ['approvals', 'check', 'Approvals'],
+    ['audit', 'clock', 'Activity']
   ]
 };
+
 
 let ME = null;
 
@@ -139,13 +167,27 @@ const READY = (async function buildShell() {
 
   nav.innerHTML = NAV[role].map(([f, ic, l]) =>
     `<a href="${ROOT}${role}/${f}.html" class="${f === document.body.dataset.active ? 'active' : ''}">
-      <span class="ic">${ic}</span>${l}
+      <span class="ic">${ICONS[ic]}</span>
     </a>`
   ).join('') +
     `<a href="#" id="signout"><span class="ic">🚪</span>Sign out</a>`;
 
   document.body.prepend(nav);
   document.body.prepend(top);
+  // Restore saved theme
+if (localStorage.getItem('uivp-theme') === 'dark') {
+  document.body.classList.add('dark');
+}
+
+// Toggle theme
+function toggleTheme() {
+  document.body.classList.toggle('dark');
+
+  localStorage.setItem(
+    'uivp-theme',
+    document.body.classList.contains('dark') ? 'dark' : 'light'
+  );
+}
 
   $('#signout').onclick = async e => {
     e.preventDefault();
@@ -413,15 +455,6 @@ function pickPhoto() {
 
 const blobUrl = blob => URL.createObjectURL(blob);
 
-/* ---------- Installable app (PWA) ---------- */
-if (
-  'serviceWorker' in navigator &&
-  (
-    location.protocol === 'https:' ||
-    location.hostname === 'localhost'
-  )
-) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {});
-  });
-}
+
+
+

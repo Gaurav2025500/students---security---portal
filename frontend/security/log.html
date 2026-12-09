@@ -6,6 +6,74 @@
 <body data-role="security" data-active="log" data-root="../">
 <main class="wrap">
   <h1 class="page-title">Today's scans</h1><p class="page-sub">Every scan at the gates today, newest first</p>
+  <div class="card">
+  <div class="field">
+    <label for="logDate">Filter by date</label>
+   
+const cls = s =>
+  s === 'On campus' ? 'b-green' :
+  s === 'Left campus' ? 'b-amber' : 'b-red';
+
+function localDate() {
+  const d = new Date();
+  const offset = d.getTimezoneOffset();
+  return new Date(d.getTime() - offset * 60000)
+    .toISOString().slice(0, 10);
+}
+
+async function loadLogs() {
+  const date = $('#logDate').value;
+  const search = $('#logSearch').value.trim();
+
+  const params = new URLSearchParams({
+    date,
+    search
+  });
+
+  try {
+    const d = await api('/api/security/log?' + params);
+
+    $('#list').innerHTML = d.items.length
+      ? d.items.map(r => `
+        <div class="row">
+          <div class="avatar">
+            ${r.result === 'match' || r.result === 'visitor'
+              ? esc(initials(r.name.replace('Visitor: ', '')))
+              : '?'}
+          </div>
+
+          <div class="grow">
+            <div class="t">${esc(r.name)}</div>
+            <div class="s">
+              ${esc(r.department)} · ${esc(r.prn)}
+            </div>
+          </div>
+
+          <span class="badge ${cls(r.status)}">
+            ${esc(r.status)}
+          </span>
+
+          <div class="s" style="width:54px;text-align:right">
+            ${esc(r.time)}
+          </div>
+        </div>
+      `).join('')
+      : '<p class="empty">No matching scans found.</p>';
+
+  } catch (e) {
+    $('#list').innerHTML =
+      `<p class="empty">${esc(e.message)}</p>`;
+  }
+}
+
+$('#logDate').value = localDate();
+
+READY.then(loadLogs);
+
+  <button class="btn block" onclick="loadLogs()">
+    Apply filters
+  </button>
+</div>
   <div class="card" style="padding:4px 20px" id="list"><p class="empty"><span class="spin"></span>Loading…</p></div>
 </main>
 <script src="../assets/js/common.js"></script>

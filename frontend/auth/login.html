@@ -21,6 +21,66 @@
     <p class="foot" id="regLink" style="margin-top:16px">New student? <a href="register-student.html"><b>Create your account</b></a></p>
   </form>
 
+<!-- FORGOT PASSWORD LINK -->
+<p class="foot" style="text-align:center;margin-top:12px">
+  <a href="#" onclick="openForgot(event)">
+    <b>Forgot password?</b>
+  </a>
+</p>
+
+<!-- FORGOT PASSWORD MODAL -->
+<div id="forgotBox" class="card" style="display:none;margin-top:16px">
+
+  <h2 style="font-size:1.2rem">Reset your password</h2>
+  <p class="page-sub">
+    Enter your PRN or college email to receive an OTP.
+  </p>
+
+  <div class="field">
+    <label for="forgotId">PRN / College Email</label>
+    <input id="forgotId"
+           placeholder="Enter your PRN or email">
+  </div>
+
+  <button type="button" class="btn block"
+          id="sendOtp" onclick="sendForgotOtp()">
+    Send OTP
+  </button>
+
+  <div id="resetFields" style="display:none;margin-top:16px">
+
+    <div class="field">
+      <label for="forgotOtp">Enter OTP</label>
+      <input id="forgotOtp"
+             inputmode="numeric"
+             placeholder="Enter OTP">
+    </div>
+
+    <div class="field">
+      <label for="newForgotPassword">New Password</label>
+      <input id="newForgotPassword"
+             type="password"
+             placeholder="Enter new password">
+    </div>
+
+    <button type="button" class="btn block"
+            id="resetPasswordBtn"
+            onclick="resetForgotPassword()">
+      Reset Password
+    </button>
+
+  </div>
+
+  <p id="forgotMessage" class="foot"></p>
+
+  <button type="button" class="btn secondary block"
+          onclick="closeForgot()">
+    Cancel
+  </button>
+
+</div>
+
+
   <p class="foot">Admin means HOD, Faculty or Security. Faculty and Security accounts are created by your HOD.<br>
     Facing a problem? <a href="https://forms.google.com" target="_blank" rel="noopener">Contact us / report a problem</a></p>
 </main>
@@ -35,6 +95,89 @@
     $('#uid').placeholder = m==='student' ? 'e.g. PRN24CS0142' : 'name@vit.edu';
     $('#uid').value = '';
   }
+
+// ---------------- FORGOT PASSWORD ----------------
+
+function openForgot(e) {
+  e.preventDefault();
+
+  $('#forgotBox').style.display = 'block';
+  $('#forgotId').value = $('#uid').value;
+  $('#forgotMessage').textContent = '';
+}
+
+function closeForgot() {
+  $('#forgotBox').style.display = 'none';
+  $('#resetFields').style.display = 'none';
+}
+
+async function sendForgotOtp() {
+  const identifier = $('#forgotId').value.trim();
+  const btn = $('#sendOtp');
+
+  if (!identifier) {
+    $('#forgotMessage').textContent =
+      'Please enter your PRN or email.';
+    return;
+  }
+
+  btn.disabled = true;
+
+  try {
+    const result = await api('/api/auth/forgot/otp', {
+      json: { identifier }
+    });
+
+    $('#resetFields').style.display = 'block';
+
+    $('#forgotMessage').textContent =
+      result.message || 'OTP request completed.';
+
+  } catch (error) {
+    $('#forgotMessage').textContent = error.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function resetForgotPassword() {
+  const identifier = $('#forgotId').value.trim();
+  const otpCode = $('#forgotOtp').value.trim();
+  const newPassword = $('#newForgotPassword').value;
+
+  const btn = $('#resetPasswordBtn');
+
+  if (!otpCode || !newPassword) {
+    $('#forgotMessage').textContent =
+      'Please enter OTP and new password.';
+    return;
+  }
+
+  btn.disabled = true;
+
+  try {
+    const result = await api('/api/auth/forgot/reset', {
+      json: {
+        identifier: identifier,
+        otp: otpCode,
+        new_password: newPassword
+      }
+    });
+
+    $('#forgotMessage').textContent =
+      result.message || 'Password reset successfully!';
+
+    $('#resetFields').style.display = 'none';
+    $('#forgotOtp').value = '';
+    $('#newForgotPassword').value = '';
+
+  } catch (error) {
+    $('#forgotMessage').textContent = error.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
   async function login(e){
     e.preventDefault();
     await guard($('#go'), async () => {

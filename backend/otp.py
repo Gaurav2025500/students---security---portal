@@ -66,6 +66,9 @@ def issue(email, purpose, who=""):
             db.now_iso()
         )
     )
+    if cfg.SHOW_OTP_ON_SCREEN:
+        print(f"\n[DEV OTP for {email} ({purpose})]: {code}\n")
+        return code
 
     sent = send_mail(
         email,
@@ -80,9 +83,7 @@ def issue(email, purpose, who=""):
     if not sent:
         raise RuntimeError("Unable to send verification email.")
 
-    return code if cfg.SHOW_OTP_ON_SCREEN else None
-
-
+    return None
 def check(email, purpose, code):
     email = email.lower()
 

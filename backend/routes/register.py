@@ -24,13 +24,14 @@ def send_otp():
         return err(f"Use your college e-mail (ends with @{cfg.EMAIL_DOMAINS[0]}).")
     if db.one("SELECT 1 FROM users WHERE lower(email)=?", (email,)):
         return err("An account with this e-mail already exists. Try signing in.")
+
     try:
         code = otp.issue(email, "register", d.get("name", ""))
     except ValueError as e:
         return err(str(e), 429)
-    return jsonify(ok=True, dev_otp=None)
-
-
+    except RuntimeError as e:
+        return err(str(e), 500)
+    return jsonify(ok=True, dev_otp=code)
 @bp.post("/verify-otp")
 def verify_otp():
     d = request.get_json(silent=True) or {}

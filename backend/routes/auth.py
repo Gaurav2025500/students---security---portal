@@ -132,6 +132,125 @@ def login():
         redirect=HOME[u["role"]]
     )
 
+# ---------------------------------------------------------
+# FORGOT PASSWORD
+# ---------------------------------------------------------
+
+@bp.post("/auth/forgot/otp")
+def forgot_password_otp():
+    d = request.get_json(silent=True) or {}
+
+    ident = (d.get("identifier") or "").strip()
+
+    if not ident:
+        return err("Enter your PRN or college email.")
+
+    # Find an active and approved account.
+    u = db.one(
+        """SELECT u.id, u.name, u.email
+           FROM users u
+           LEFT JOIN students s ON s.user_id = u.id
+           WHERE (
+               upper(s.prn) = upper(?)
+               OR lower(u.email) = lower(?)
+           )
+           AND u.status = 'approved'
+           AND u.is_active = 1""",
+        (ident, ident)
+    )
+
+    # Do not reveal whether an account exists.
+    if not u:
+        return jsonify(
+            ok=True,
+            message="If your account exists, an OTP will be sent."
+        )
+
+    try:
+        otp.issue(
+            u["email"],
+            "forgot",
+            u["name"]
+        )
+
+    except ValueError as e:
+        return err(str(e), 429)
+
+    except RuntimeError:
+        return err("Unable to send OTP. Please try again later.", 500)
+
+    return jsonify(
+        ok=True,
+        message="If your account exists, an OTP will be sent.",
+        email=u["email"]
+    )
+
+
+@bp.post("/auth/forgot/reset")
+def forgot_password_reset():
+    d = request.get_json(silent=True) or {}
+
+    ident = (d.get("identifier") or "").strip()
+    code = d.get("otp") or ""
+    new_pw = d.get("new_password") or ""
+
+    if not ident or not code or not new_pw:
+        return err("Enter all required details.")
+
+    if not strong_password(new_pw):
+        return err(
+            "Password needs at least 8 characters "
+            "with letters and numbers."
+        )
+
+    # Find the same active, approved account.
+    u = db.one(
+        """SELECT u.id, u.name, u.email
+           FROM users u
+           LEFT JOIN students s ON s.user_id = u.id
+           WHERE (
+               upper(s.prn) = upper(?)
+               OR lower(u.email) = lower(?)
+           )
+           AND u.status = 'approved'
+           AND u.is_active = 1""",
+        (ident, ident)
+    )
+
+    if not u:
+        return err("Invalid account or OTP.")
+
+    # Verify OTP.
+    ok, msg = otp.check(
+        u["email"],
+        "forgot",
+        code
+    )
+
+    if not ok:
+        return err(msg)
+
+    # Update password.
+    db.run(
+        "UPDATE users SET password_hash=? WHERE id=?",
+        (
+            generate_password_hash(new_pw),
+            u["id"]
+        )
+    )
+
+    # Record the password reset.
+    db.audit(
+        u["id"],
+        "password_reset",
+        "Forgot password completed"
+    )
+
+    return jsonify(
+        ok=True,
+        message="Password reset successfully."
+    )
+
 
 @bp.post("/auth/logout")
 def logout():
@@ -160,22 +279,12 @@ def password_otp():
     )
 
     try:
-        code = otp.issue(
-            u["email"],
-            "password",
-            u["name"]
-        )
-
+        code = otp.issue(u["email"], "password", u["name"])
     except ValueError as e:
         return err(str(e), 429)
-
-    # OTP is sent by e-mail.
-    # Do NOT return the OTP to the browser.
-    return jsonify(
-        ok=True,
-        email=u["email"],
-        dev_otp=None
-    )
+    except RuntimeError as e:
+        return err(str(e), 500)
+    return jsonify(ok=True, email=u["email"], dev_otp=code)  # or include email=u["email"] if you need it
 
 
 @bp.post("/auth/password/change")
@@ -270,3 +379,4 @@ def idcard(uid):
         fs.IDCARD_DIR / s["id_card"],
         mimetype="image/jpeg"
     )
+

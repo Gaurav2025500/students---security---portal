@@ -14,6 +14,7 @@ os.environ["UIVP_DB"] = str(Path(tmp) / "t.db")
 import cv2
 import config as cfg
 cfg.STORAGE_DIR = Path(tmp) / "storage"
+cfg.SHOW_ERRORS = False
 from face_engine.engine import FaceEngine
 from face_engine.tests.fakes import FakeDetector, FakeEmbedder, FakeEyes, GroupDetector, SrcEmbedder, make_img, person_vec
 from services import face_service as fs
@@ -188,36 +189,40 @@ logout()
 ok("security signs in", login("admin", "security@vit.edu", "Security@123").status_code == 200)
 ok("security cannot take attendance", c.get("/api/faculty/subjects").status_code == 403)
 
-
-def do_scan(pid, closed=(6, 7), direction="entry"):
-    ch = c.get("/api/security/challenge").json
-    frames = [(png(make_img(pid, closed=i in closed, seed=i)), f"f{i}.png") for i in range(14)]
-    return ch, c.post("/api/security/scan", data=dict(token=ch["token"], direction=direction, frames=frames), content_type="multipart/form-data")
-
-ch, r = do_scan(42)
-if ch["type"] != "blink":      # the fake frames only blink; for a head-turn challenge the check should say "not live"
-    ok(f"challenge was {ch['type']}: blink frames do not pass a head-turn challenge", r.json["status"] == "not_live")
+ch = c.get("/api/security/challenge").json
+if ch.get("mode") == "passive":
+    frames = [(png(make_img(42, seed=i)), f"f{i}.png") for i in range(3)]
+    j = c.post("/api/security/scan", data=dict(direction="entry", frames=frames), content_type="multipart/form-data").json
+    ok("gate scan: live + matched", j.get("status") == "match" and j["name"] == "Aditi Sharma", j)
+    ok("gate result only has limited fields", set(j) == {"status", "name", "department", "role", "on_campus", "photo", "time", "confidence", "liveness"}, sorted(j))
+    ok("gate shows on campus after entry", j.get("on_campus") is True)
+    ok("gate photo is available to security", c.get(j["photo"]).status_code == 200)
+    stranger = [(png(make_img(99, seed=i)), f"f{i}.png") for i in range(3)]
+    j2 = c.post("/api/security/scan", data=dict(direction="entry", frames=stranger), content_type="multipart/form-data").json
+    ok("gate scan: stranger -> no match", j2.get("status") == "no_match", j2)
+else:
+    yaws = [0, 0, 0.05, 0.1, 0.2, 0.25, 0.22, 0.1, 0, 0]
     ch, r = None, None
-    for _ in range(40):
+    for _ in range(20):
         ch = c.get("/api/security/challenge").json
-        if ch["type"] == "blink":
-            frames = [(png(make_img(42, closed=i in (6, 7), seed=i)), f"f{i}.png") for i in range(14)]
+        if ch["type"] == "turn_left":
+            frames = [(png(make_img(42, yaw=yaws[i], seed=i)), f"f{i}.png") for i in range(10)]
             r = c.post("/api/security/scan", data=dict(token=ch["token"], direction="entry", frames=frames), content_type="multipart/form-data")
             break
-j = r.json
-ok("gate scan: live + matched", j.get("status") == "match" and j["name"] == "Aditi Sharma", j)
-ok("gate result only has limited fields", set(j) == {"status", "name", "department", "role", "on_campus", "photo", "time", "confidence", "liveness"}, sorted(j))
-ok("gate shows on campus after entry", j.get("on_campus") is True)
-ok("gate photo is available to security", c.get(j["photo"]).status_code == 200)
-for _ in range(40):
-    ch = c.get("/api/security/challenge").json
-    if ch["type"] == "blink":
-        frames = [(png(make_img(99, closed=i in (6, 7), seed=i)), f"f{i}.png") for i in range(14)]
-        r = c.post("/api/security/scan", data=dict(token=ch["token"], direction="entry", frames=frames), content_type="multipart/form-data")
-        break
-ok("gate scan: stranger -> no match", r.json["status"] == "no_match", r.json)
-r = c.post("/api/security/scan", data=dict(token=ch["token"], direction="entry", frames=[]), content_type="multipart/form-data")
-ok("re-using a challenge is refused", r.status_code == 400)
+    j = r.json
+    ok("gate scan: live + matched", j.get("status") == "match" and j["name"] == "Aditi Sharma", j)
+    ok("gate result only has limited fields", set(j) == {"status", "name", "department", "role", "on_campus", "photo", "time", "confidence", "liveness"}, sorted(j))
+    ok("gate shows on campus after entry", j.get("on_campus") is True)
+    ok("gate photo is available to security", c.get(j["photo"]).status_code == 200)
+    for _ in range(20):
+        ch = c.get("/api/security/challenge").json
+        if ch["type"] == "turn_left":
+            frames = [(png(make_img(99, yaw=yaws[i], seed=i)), f"f{i}.png") for i in range(10)]
+            r = c.post("/api/security/scan", data=dict(token=ch["token"], direction="entry", frames=frames), content_type="multipart/form-data")
+            break
+    ok("gate scan: stranger -> no match", r.json["status"] == "no_match", r.json)
+    r = c.post("/api/security/scan", data=dict(token=ch["token"], direction="entry", frames=[]), content_type="multipart/form-data")
+    ok("re-using a challenge is refused", r.status_code == 400)
 ok("visitor can be logged", c.post("/api/security/visitor", json=dict(name="Mr. Patil (parent)")).status_code == 200)
 items = c.get("/api/security/log").json["items"]
 ok("today's log lists scans", len(items) >= 3 and any(i["name"].startswith("Visitor") for i in items), items)

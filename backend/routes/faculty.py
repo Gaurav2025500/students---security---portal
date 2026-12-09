@@ -1,5 +1,8 @@
 from datetime import date
-from flask import Blueprint, request, jsonify, session
+import csv
+import io
+
+from flask import Blueprint, request, jsonify, session, Response
 import db
 import config as cfg
 from security import err, login_required
@@ -73,6 +76,85 @@ def save():
     db.audit(session["uid"], "attendance_saved", f"{sub['name']} · {n} students")
     present = sum(1 for m in marks if m.get("present") and m.get("student_id") in valid)
     return jsonify(ok=True, present=present, absent=n - present)
+
+# ---------------------------------------------------------
+# EXPORT ATTENDANCE AS CSV
+# ---------------------------------------------------------
+
+@bp.get("/attendance/export")
+@login_required("faculty", "hod")
+def export_attendance():
+
+    subject_id = request.args.get("subject_id")
+
+    if not subject_id:
+        return err("Please select a subject.")
+
+    sub = db.one(
+        "SELECT * FROM subjects WHERE id=?",
+        (subject_id,)
+    )
+
+    if not sub:
+        return err("Subject not found.", 404)
+
+    # Faculty can only export their own assigned subjects.
+    if session["role"] == "faculty" and sub["faculty_id"] != session["uid"]:
+        return err("You cannot export this subject.", 403)
+
+    rows = db.many("""
+        SELECT
+            cs.held_on,
+            sub.name AS subject,
+            u.name AS student_name,
+            s.prn,
+            s.roll_no,
+            s.division,
+            a.present,
+            a.source,
+            a.confidence
+        FROM attendance a
+        JOIN class_sessions cs ON cs.id = a.session_id
+        JOIN subjects sub ON sub.id = cs.subject_id
+        JOIN users u ON u.id = a.student_id
+        JOIN students s ON s.user_id = u.id
+        WHERE cs.subject_id = ?
+        ORDER BY cs.held_on, s.roll_no
+    """, (subject_id,))
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+
+    writer.writerow([
+        "Date", "Subject", "Student Name",
+        "PRN", "Roll Number", "Division",
+        "Attendance", "Source", "Confidence"
+    ])
+
+    for r in rows:
+        writer.writerow([
+            r["held_on"],
+            r["subject"],
+            r["student_name"],
+            r["prn"],
+            r["roll_no"],
+            r["division"],
+            "Present" if r["present"] else "Absent",
+            r["source"],
+            round((r["confidence"] or 0) * 100, 2)
+        ])
+
+    filename = f"attendance_subject_{subject_id}.csv"
+
+    return Response(
+        output.getvalue(),
+        mimetype="text/csv",
+        headers={
+            "Content-Disposition":
+                f'attachment; filename="{filename}"'
+        }
+    )
+
 
 
 @bp.get("/students")

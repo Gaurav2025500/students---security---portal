@@ -5,11 +5,16 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../assets/css/style.css"></head>
 <body data-role="security" data-active="scan" data-root="../">
-<main class="wrap" style="max-width:560px">
-  <div class="note">🔒 Limited access: results show only name, department, one photo and campus status.</div>
+<main class="wrap">
+    <div class="note">🔒 Limited access: results show only name, department, one photo and campus status.</div>
   <div class="seg-tabs" style="margin-bottom:12px"><div class="active" id="dIn" onclick="setDir('entry')">⬇️ Entry</div><div id="dOut" onclick="setDir('exit')">⬆️ Exit</div></div>
+  <div class="scan-layout">
+  <section class="scan-camera-panel">
   <div class="cam" id="cam"><div class="oval"></div><div class="ph">Starting camera…</div><div class="prompt hide" id="prompt" role="status"></div></div>
   <button class="btn block hide" id="go" style="margin:16px 0 4px" onclick="verify()">Verify face</button>
+    </section>
+
+  <section class="scan-results-panel">
   <p class="scanline" id="tip"></p>
   <p class="scanline"><a href="#" id="toggle" onclick="toggleAuto();return false"></a> · Use 🔄 on the camera to switch to the rear camera</p>
 
@@ -25,7 +30,9 @@
 
   <div class="card hide" id="bad" style="text-align:center;margin-top:14px"><div class="t" id="badT" style="font-size:1.1rem;margin-bottom:6px"></div><p class="s" id="badS" style="color:var(--muted)"></p>
     <div style="display:flex;gap:10px;justify-content:center;margin-top:14px"><button class="btn small danger hide" id="visBtn" onclick="openModal('vm')">Log as visitor</button></div></div>
-</main>
+
+  </section>
+</div>  </main>
 <div class="modal-bg" id="vm"><div class="modal"><h3 style="margin-bottom:12px">Visitor entry</h3>
   <div class="field"><label>Visitor name</label><input id="vname" maxlength="80" placeholder="Name and purpose, e.g. Mr. Patil (parent)"></div>
   <button class="btn block" id="vsave" onclick="saveVisitor()">Save</button><button class="btn ghost block" style="margin-top:10px" onclick="closeModal('vm')">Cancel</button></div></div>
@@ -33,6 +40,15 @@
 <script>
   let cam = null, dir = 'entry', busy = false, auto = false, mode = 'passive', faceSince = 0, looping = false;
   const show = id => ['ok','bad'].forEach(x => $('#'+x).classList.toggle('hide', x!==id));
+  function cameraState(state) {
+  const camBox = $('#cam');
+
+  camBox.classList.remove(
+    'checking', 'match', 'adjust', 'no-match'
+  );
+
+  if (state) camBox.classList.add(state);
+}
   const say = t => { const p = $('#prompt'); if (t) { p.textContent = t; p.classList.remove('hide'); } else p.classList.add('hide'); };
   function setDir(d){ dir = d; $('#dIn').classList.toggle('active', d==='entry'); $('#dOut').classList.toggle('active', d==='exit'); }
 

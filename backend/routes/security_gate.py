@@ -3,6 +3,7 @@
    /scan   button scan: several frames; in strict mode the person must also do a head-turn challenge"""
 import threading
 import time
+from datetime import datetime
 from flask import Blueprint, request, jsonify, session
 import db
 import config as cfg
@@ -149,20 +150,96 @@ def scan():
     return jsonify(_finalize(res, direction, strict))
 
 
+
 @bp.get("/log")
 @login_required("security")
 def log():
-    rows = db.many("""SELECT sl.id, sl.created_at, sl.direction, sl.result, sl.note, u.name, u.department
-                      FROM scan_log sl LEFT JOIN users u ON u.id = sl.matched_user_id
-                      WHERE date(sl.created_at) = date('now','localtime') ORDER BY sl.id DESC LIMIT 200""")
-    label = {"match": None, "no_match": "No match", "uncertain": "Not sure", "not_live": "Failed live check",
-             "not_approved": "Not approved", "visitor": "Visitor"}
+
+    selected_date = request.args.get(
+        "date",
+        datetime.now().date().isoformat()
+    )
+
+    search = (request.args.get("search") or "").strip()
+
+    # Validate date format.
+    try:
+        datetime.strptime(selected_date, "%Y-%m-%d")
+    except ValueError:
+        return err("Invalid date. Use YYYY-MM-DD.")
+
+    query = """
+        SELECT
+            sl.id,
+            sl.created_at,
+            sl.direction,
+            sl.result,
+            sl.note,
+            u.name,
+            u.department,
+            s.prn
+        FROM scan_log sl
+        LEFT JOIN users u ON u.id = sl.matched_user_id
+        LEFT JOIN students s ON s.user_id = u.id
+        WHERE date(sl.created_at) = ?
+    """
+
+    args = [selected_date]
+
+    if search:
+        query += """
+            AND (
+                lower(u.name) LIKE lower(?)
+                OR lower(s.prn) LIKE lower(?)
+                OR lower(u.department) LIKE lower(?)
+                OR lower(sl.note) LIKE lower(?)
+            )
+        """
+        term = f"%{search}%"
+        args.extend([term, term, term, term])
+
+    query += " ORDER BY sl.id DESC LIMIT 200"
+
+    rows = db.many(query, args)
+
+    label = {
+        "match": None,
+        "no_match": "No match",
+        "uncertain": "Not sure",
+        "not_live": "Failed live check",
+        "not_approved": "Not approved",
+        "visitor": "Visitor"
+    }
+
     out = []
+
     for r in rows:
-        status = ("On campus" if r["direction"] == "entry" else "Left campus") if r["result"] == "match" else label.get(r["result"], r["result"])
-        name = ("Visitor: " + (r["note"] or "")) if r["result"] == "visitor" else (r["name"] or "Unknown person")
-        out.append(dict(name=name, department=r["department"] or "-", status=status, result=r["result"], time=r["created_at"][11:16]))
-    return jsonify(items=out)
+
+        status = (
+            "On campus"
+            if r["direction"] == "entry"
+            else "Left campus"
+        ) if r["result"] == "match" else label.get(
+            r["result"], r["result"]
+        )
+
+        name = (
+            "Visitor: " + (r["note"] or "")
+            if r["result"] == "visitor"
+            else (r["name"] or "Unknown person")
+        )
+
+        out.append({
+            "name": name,
+            "department": r["department"] or "-",
+            "prn": r["prn"] or "-",
+            "status": status,
+            "result": r["result"],
+            "time": r["created_at"][11:16]
+        })
+
+    return jsonify(items=out, date=selected_date)
+
 
 
 @bp.post("/visitor")

@@ -48,5 +48,30 @@
     await guard($('#saveB'), async () => { await api('/api/hod/people/' + cur.id, {method:'PUT', json:body}); closeModal('m'); toast('Changes saved'); draw(); });
   }
   async function resetPw(){ await guard(null, async () => { const r = await api(`/api/hod/people/${cur.id}/reset-password`, {method:'POST'}); $('#tpv').textContent = r.temp_password; $('#tp').classList.remove('hide'); }); }
-  async function toggleActive(){ await guard($('#actB'), async () => { await api(`/api/hod/people/${cur.id}/active`, {json:{active:!cur.is_active}}); closeModal('m'); toast(cur.is_active ? 'Account deactivated' : 'Account activated'); draw(); }); }
-</script></body></html>
+async function toggleActive() {
+
+  const action = cur.is_active
+    ? 'deactivate'
+    : 'activate';
+
+  if (!confirm(`Are you sure you want to ${action} this account?`)) {
+    return;
+  }
+
+  await guard($('#actB'), async () => {
+
+    await api(`/api/hod/people/${cur.id}/active`, {
+      json: {active: !cur.is_active}
+    });
+
+    closeModal('m');
+
+    toast(
+      cur.is_active
+        ? 'Account deactivated'
+        : 'Account activated'
+    );
+
+    draw();
+  });
+}</script></body></html>
