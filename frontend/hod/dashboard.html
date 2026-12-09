@@ -17,7 +17,7 @@
   READY.then(async me => {
     $('#hello').textContent = 'Hello, ' + me.name;
     const s = await api('/api/hod/stats');
-    $('#stats').innerHTML = [[s.students,'Students'],[s.faculty,'Faculty'],[s.security,'Security'],[s.on_campus,'On campus now'],[s.pending,'Waiting for approval']]
+     $('#stats').innerHTML = [[s.students,'Students'],[s.faculty,'Faculty'],[s.security,'Security'],[s.on_campus,'On campus now'],[s.pending,'New requests']]
       .map(([n,l]) => `<div class="stat"><b>${n}</b><span>${l}</span></div>`).join('');
     $('#chart').innerHTML = s.by_department.length ? s.by_department.map(x => `<div class="row" style="padding:9px 0"><div style="width:160px;font-size:.9rem">${esc(x.department)}</div><div class="bar" style="flex:1"><i class="${pctClass(x.pct)}" style="width:${x.pct}%"></i></div><div class="pct">${x.pct}%</div></div>`).join('')
       : '<p class="empty">Charts appear after faculty save the first attendance.</p>';
