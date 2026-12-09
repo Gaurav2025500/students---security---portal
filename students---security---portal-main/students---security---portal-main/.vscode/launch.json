@@ -1,8 +1,0 @@
-{
-  "version": "0.2.0",
-  "configurations": [
-    { "name": "Run server (press F5)", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/backend/run.py", "console": "integratedTerminal", "justMyCode": true },
-    { "name": "Test: face logic", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/face_engine/tests/selftest.py", "console": "integratedTerminal" },
-    { "name": "Test: whole backend", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/backend/tests/test_api.py", "console": "integratedTerminal" }
-  ]
-}
