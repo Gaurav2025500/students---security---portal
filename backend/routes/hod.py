@@ -149,8 +149,12 @@ def create_user():
 @bp.get("/pending")
 @login_required("hod")
 def pending():
-    rows = db.many("""SELECT u.id,u.name,u.email,u.department,s.prn,s.roll_no,s.year,s.division,s.dup_note,u.created_at
-                      FROM users u JOIN students s ON s.user_id=u.id WHERE u.status='pending' ORDER BY u.id""")
+    rows = db.many("""SELECT u.id, u.name, u.email, u.department, u.created_at,
+                             s.prn, s.roll_no, s.year, s.division, s.dup_note,
+                             COALESCE(s.approved_at, s.consent_at, u.created_at) AS joined_at
+                      FROM users u JOIN students s ON s.user_id=u.id
+                      WHERE u.role='student' AND u.status='approved'
+                      ORDER BY u.id DESC LIMIT 100""")
     return jsonify(items=[dict(r) for r in rows])
 
 
