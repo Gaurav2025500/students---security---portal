@@ -145,8 +145,7 @@ def create_user():
     db.audit(session["uid"], f"register_{kind}", c["name"])
     return jsonify(ok=True, temp_password=pw)
 
-
-@bp.get("/pending")
+ @bp.get("/pending")
 @login_required("hod")
 def pending():
     rows = db.many("""SELECT u.id, u.name, u.email, u.department, u.created_at,
@@ -156,7 +155,6 @@ def pending():
                       WHERE u.role='student' AND u.status='approved'
                       ORDER BY u.id DESC LIMIT 100""")
     return jsonify(items=[dict(r) for r in rows])
-
 
 @bp.post("/pending/<int:uid>")
 @login_required("hod")
