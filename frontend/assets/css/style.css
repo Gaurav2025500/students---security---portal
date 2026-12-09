@@ -269,3 +269,4 @@ body.dark .modal {
     grid-template-columns: 1fr;
   }
 }
+nav svg, nav img { width: 22px; height: 22px; flex-shrink: 0; }
