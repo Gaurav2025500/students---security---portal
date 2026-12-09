@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>VIT Pune — Register a person</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css"></head>
+<body data-role="hod" data-active="register-user" data-root="../">
+<main class="wrap" style="max-width:600px">
+  <h1 class="page-title">Register a person</h1><p class="page-sub">Only you can create Faculty and Security accounts. A temporary password is created for them.</p>
+  <div class="seg-tabs"><div class="active" data-t="faculty">Faculty</div><div data-t="security">Security</div><div data-t="student">Student</div></div>
+  <div class="card">
+    <div class="field"><label>Full name</label><input id="n"></div>
+    <div class="field"><label>College e-mail</label><input id="e" type="email" placeholder="name@vit.edu"></div>
+    <div class="grid2">
+      <div class="field"><label>Mobile number</label><input id="mob" inputmode="numeric" maxlength="10"></div>
+      <div class="field" id="deptF"><label>Department</label><select id="d"></select></div>
+      <div class="field hide" id="gateF"><label>Gate</label><select id="g"><option>Gate A</option><option>Gate B</option></select></div>
+    </div>
+    <div class="grid2 hide" id="stuF">
+      <div class="field"><label>PRN</label><input id="prn"></div><div class="field"><label>Roll number</label><input id="roll"></div>
+      <div class="field"><label>Year</label><select id="y"></select></div><div class="field"><label>Division</label><input id="dv" maxlength="3"></div>
+      <div class="field" style="grid-column:1/-1"><label>Virtual ID card image (optional)</label><input id="idf" type="file" accept="image/*"></div>
+    </div>
+    <div class="hide" id="photoF">
+      <div class="note">📸 Take 3 face photos: front, left, right.</div>
+      <div class="cam" id="cam"><div class="oval"></div><div class="ph">Starting camera…</div><div class="prompt" id="prompt"></div></div>
+      <div class="thumbs" id="thumbs"><div>Front</div><div>Left</div><div>Right</div></div>
+      <button class="btn ghost block" id="shot" onclick="shoot()" style="margin-bottom:14px">Take photo 1 of 3</button>
+    </div>
+    <div class="note bad hide" id="faceErr"></div>
+    <button class="btn block" id="go" onclick="create()">Create account</button>
+  </div>
+</main>
+<div class="modal-bg" id="done"><div class="modal" style="text-align:center"><div style="font-size:2.4rem">✅</div><h3 id="doneT"></h3><p class="s" style="color:var(--muted)">Temporary password (also e-mailed):</p><span class="secret" id="doneP"></span>
+  <button class="btn block" style="margin-top:14px" onclick="closeModal('done')">Done</button></div></div>
+<script src="../assets/js/common.js"></script>
+<script>
+  let type = 'faculty', cam = null, shots = [];
+  const labels = ['Look straight at the camera', 'Turn head slightly to their left', 'Turn head slightly to their right'];
+  READY.then(async () => { const m = await api('/api/meta'); $('#d').innerHTML = m.departments.map(x => `<option>${esc(x)}</option>`).join(''); $('#y').innerHTML = m.years.map(x => `<option>${esc(x)}</option>`).join(''); setType('faculty'); });
+  $$('.seg-tabs div').forEach(t => t.onclick = () => setType(t.dataset.t));
+  async function setType(t){
+    type = t; $$('.seg-tabs div').forEach(x => x.classList.toggle('active', x.dataset.t === t));
+    $('#deptF').classList.toggle('hide', t === 'security'); $('#gateF').classList.toggle('hide', t !== 'security');
+    $('#stuF').classList.toggle('hide', t !== 'student'); const faces = t !== 'security'; $('#photoF').classList.toggle('hide', !faces);
+    if (faces && !cam) { shots = []; resetThumbs(); cam = await startCamera($('#cam')); if (!cam.live) $('#shot').textContent = 'Choose photo 1 of 3'; }
+    if (!faces && cam) { stopCamera(cam); cam = null; $('#cam video')?.remove(); }
+  }
+  function resetThumbs(){ $$('#thumbs div').forEach((d, i) => { d.className = ''; d.textContent = ['Front', 'Left', 'Right'][i]; }); $('#prompt').textContent = labels[0]; $('#shot').textContent = `${cam && cam.live ? 'Take' : 'Choose'} photo 1 of 3`; }
+  async function shoot(){
+    if (shots.length >= 3) { shots = []; resetThumbs(); return; }
+    await guard($('#shot'), async () => {
+      const b = cam && cam.live ? await grabFrame(cam, 800) : await pickPhoto(); if (!b) return;
+      const box = $$('#thumbs div')[shots.length]; box.className = 'done'; box.innerHTML = `<img alt="photo" src="${blobUrl(b)}">`; shots.push(b);
+      if (shots.length < 3) { $('#prompt').textContent = labels[shots.length]; $('#shot').textContent = `${cam && cam.live ? 'Take' : 'Choose'} photo ${shots.length + 1} of 3`; } else $('#shot').textContent = 'Retake all photos';
+    });
+  }
+  async function create(){
+    const f = new FormData(); f.append('type', type); f.append('name', $('#n').value); f.append('email', $('#e').value); f.append('mobile', $('#mob').value);
+    if (type !== 'security') f.append('department', $('#d').value); if (type === 'security') f.append('gate', $('#g').value);
+    if (type === 'student') { f.append('prn', $('#prn').value); f.append('roll_no', $('#roll').value); f.append('year', $('#y').value); f.append('division', $('#dv').value); f.append('department', $('#d').value); if ($('#idf').files[0]) f.append('id_card', $('#idf').files[0]); }
+    if (type !== 'security') { if (shots.length < 3) return toast('Take all 3 face photos first'); shots.forEach((b, i) => f.append('photos', b, `f${i}.jpg`)); }
+    $('#faceErr').classList.add('hide');
+    await guard($('#go'), async () => {
+      try {
+        const r = await api('/api/hod/users', {form: f});
+        $('#doneT').textContent = `${type[0].toUpperCase() + type.slice(1)} account created for ${$('#n').value}`; $('#doneP').textContent = r.temp_password; openModal('done');
+        ['n','e','mob','prn','roll','dv'].forEach(i => $('#' + i).value = ''); shots = []; resetThumbs();
+      } catch (e) {
+        if (e.status === 422) { $('#faceErr').innerHTML = `<div><b>${esc(e.message)}</b><ul class="tips">${(e.data.tips || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`; $('#faceErr').classList.remove('hide'); }
+        else throw e;
+      }
+    });
+  }
+</script></body></html>

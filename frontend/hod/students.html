@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>VIT Pune — People</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css"></head>
+<body data-role="hod" data-active="students" data-root="../">
+<main class="wrap">
+  <h1 class="page-title">People</h1><p class="page-sub">You can see and edit every detail.</p>
+  <div class="pill-row" id="tabs"><button class="active" data-t="student">Students</button><button data-t="faculty">Faculty</button><button data-t="security">Security</button></div>
+  <div class="grid2"><div class="field"><input id="q" aria-label="Search" placeholder="Search name, PRN, roll number or e-mail"></div>
+  <div class="field"><select id="dept" aria-label="Department"><option value="">All departments</option></select></div></div>
+  <div class="card" style="padding:4px 20px" id="list"></div>
+</main>
+<div class="modal-bg" id="m"><div class="modal">
+  <h3 style="margin-bottom:14px">Edit person</h3>
+  <div class="field"><label>Full name</label><input id="eName"></div>
+  <div class="grid2" id="eFields"></div>
+  <button class="btn block" id="saveB" onclick="saveEdit()">Save changes</button>
+  <button class="btn ghost block" style="margin-top:10px" onclick="resetPw()">Reset password</button>
+  <div id="tp" class="hide" style="text-align:center"><span class="secret" id="tpv"></span><div class="s" style="font-size:.8rem;color:var(--muted)">Share this temporary password. It is also e-mailed.</div></div>
+  <button class="btn danger block" style="margin-top:10px" id="actB" onclick="toggleActive()"></button>
+  <button class="btn ghost block" style="margin-top:10px" onclick="closeModal('m')">Close</button>
+</div></div>
+<script src="../assets/js/common.js"></script>
+<script>
+  let type = 'student', items = [], cur = null;
+  const FIELDS = {student:[['prn','PRN'],['roll_no','Roll number'],['mobile','Mobile'],['email','E-mail'],['year','Year'],['division','Division']],
+                  faculty:[['mobile','Mobile'],['email','E-mail']], security:[['mobile','Mobile'],['email','E-mail'],['gate','Gate']]};
+  READY.then(async () => { const m = await api('/api/meta'); $('#dept').innerHTML += m.departments.map(d => `<option>${esc(d)}</option>`).join(''); draw(); });
+  $$('#tabs button').forEach(b => b.onclick = () => { type = b.dataset.t; $$('#tabs button').forEach(x => x.classList.toggle('active', x === b)); draw(); });
+  let t; $('#q').oninput = () => { clearTimeout(t); t = setTimeout(draw, 250); }; $('#dept').onchange = draw;
+  async function draw(){
+    const d = await api(`/api/hod/people?type=${type}&q=${encodeURIComponent($('#q').value)}&department=${encodeURIComponent($('#dept').value)}`);
+    items = d.items;
+    $('#list').innerHTML = items.length ? items.map((s, i) => `<div class="row"><div class="avatar">${esc(initials(s.name))}</div>
+      <div class="grow"><div class="t">${esc(s.name)} ${s.is_active?'':'<span class="badge b-red">Inactive</span>'}</div>
+      <div class="s">${type==='student' ? `${esc(s.prn)} · ${esc(s.roll_no)} · ${esc(s.department)} · ${esc(s.year)}` : esc(s.email) + (s.department?' · '+esc(s.department):'') + (s.gate?' · '+esc(s.gate):'')}</div></div>
+      <span class="badge ${s.in_campus?'b-green':'b-amber'}">${s.in_campus?'In':'Out'}</span><button class="btn small ghost" onclick="edit(${i})">Edit</button></div>`).join('')
+      : `<p class="empty">No ${type} found. Change the search or register someone.</p>`;
+  }
+  function edit(i){
+    cur = items[i]; $('#eName').value = cur.name; $('#tp').classList.add('hide');
+    $('#eFields').innerHTML = FIELDS[type].map(([k, l]) => `<div class="field"><label>${l}</label><input data-k="${k}" value="${esc(cur[k])}"></div>`).join('');
+    $('#actB').textContent = cur.is_active ? 'Deactivate account' : 'Activate account'; openModal('m');
+  }
+  async function saveEdit(){
+    const body = {name:$('#eName').value}; $$('#eFields input').forEach(i => body[i.dataset.k] = i.value);
+    await guard($('#saveB'), async () => { await api('/api/hod/people/' + cur.id, {method:'PUT', json:body}); closeModal('m'); toast('Changes saved'); draw(); });
+  }
+  async function resetPw(){ await guard(null, async () => { const r = await api(`/api/hod/people/${cur.id}/reset-password`, {method:'POST'}); $('#tpv').textContent = r.temp_password; $('#tp').classList.remove('hide'); }); }
+  async function toggleActive(){ await guard($('#actB'), async () => { await api(`/api/hod/people/${cur.id}/active`, {json:{active:!cur.is_active}}); closeModal('m'); toast(cur.is_active ? 'Account deactivated' : 'Account activated'); draw(); }); }
+</script></body></html>

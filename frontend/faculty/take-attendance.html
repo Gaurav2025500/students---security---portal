@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>VIT Pune — Take attendance</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css"></head>
+<body data-role="faculty" data-active="take-attendance" data-root="../">
+<main class="wrap">
+  <h1 class="page-title">Take attendance</h1><p class="page-sub">Take 2 to 3 photos of the whole class. The AI marks who is present. Sit the camera at the front so every face is visible.</p>
+  <div class="card">
+    <div class="grid2"><div class="field"><label>Subject</label><select id="sub" onchange="fillDiv()"></select></div><div class="field"><label>Division</label><select id="div"></select></div></div>
+    <div class="thumbs" id="thumbs"></div>
+    <input type="file" id="file" accept="image/*" capture="environment" class="hide" multiple>
+    <div style="display:flex;gap:10px"><button class="btn ghost" style="flex:1" onclick="$('#file').click()">📷 Add class photo</button><button class="btn" style="flex:1" id="det" onclick="detect()">Detect faces</button></div>
+    <p class="s" id="hint" style="margin-top:10px;font-size:.82rem;color:var(--faint)">On a phone this opens the camera. On a computer, choose photos from your files.</p>
+  </div>
+  <div class="card hide" id="res">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><h3 style="margin:0">Check the result</h3><span class="badge b-blue" id="count"></span></div>
+    <p class="page-sub" style="font-size:.85rem" id="detInfo"></p>
+    <div id="rows"></div>
+    <div class="field" style="margin-top:14px"><label>Topic (optional)</label><input id="topic" maxlength="80" placeholder="e.g. Process scheduling"></div>
+    <button class="btn block" id="saveBtn" onclick="save()">Save attendance</button>
+  </div>
+</main>
+<script src="../assets/js/common.js"></script>
+<script>
+  let subs = [], photos = [], marks = [];
+  READY.then(async () => {
+    subs = (await api('/api/faculty/subjects')).subjects;
+    $('#sub').innerHTML = subs.length ? subs.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('') : '<option value="">No subjects assigned</option>';
+    fillDiv();
+  });
+  function fillDiv(){ const s = subs.find(x => String(x.id) === $('#sub').value); $('#div').innerHTML = '<option>All</option>' + (s ? s.divisions.map(d => `<option>${esc(d)}</option>`).join('') : ''); }
+  $('#file').onchange = e => { [...e.target.files].forEach(f => { if (photos.length < 3) photos.push(f); }); e.target.value = ''; drawThumbs(); };
+  function drawThumbs(){ $('#thumbs').innerHTML = [0,1,2].map(i => photos[i] ? `<div class="done"><img alt="class photo ${i+1}" style="transform:none" src="${blobUrl(photos[i])}"></div>` : `<div>Photo ${i+1}</div>`).join(''); }
+  drawThumbs();
+  async function detect(){
+    if (!photos.length) return toast('Add at least one class photo');
+    await guard($('#det'), async () => {
+      toast('Detecting faces… this can take a few seconds');
+      const f = new FormData(); f.append('subject_id', $('#sub').value); f.append('division', $('#div').value);
+      photos.forEach((p, i) => f.append('photos', p, `class${i}.jpg`));
+      const r = await api('/api/faculty/attendance/detect', {form: f});
+      marks = r.items.map(x => ({...x, edited: false}));
+      $('#detInfo').textContent = `${r.faces_found} faces found in your photos, ${r.unmatched} not matched to a student. Tap Present or Absent to fix any mistake.`;
+      $('#res').classList.remove('hide'); draw(); $('#res').scrollIntoView({behavior:'smooth'});
+    });
+  }
+  function draw(){
+    $('#count').textContent = `${marks.filter(m => m.present).length} of ${marks.length} present`;
+    $('#rows').innerHTML = marks.map((m, i) => `<div class="row"><div class="avatar">${esc(initials(m.name))}</div>
+      <div class="grow"><div class="t">${esc(m.name)}</div><div class="s">${esc(m.roll_no)} · ${m.edited ? 'Edited by you' : (m.present ? m.confidence + '% match' : 'Face not found')}</div></div>
+      <div class="seg"><button class="p ${m.present?'on':''}" onclick="setM(${i},true)">Present</button><button class="a ${!m.present?'on':''}" onclick="setM(${i},false)">Absent</button></div></div>`).join('');
+  }
+  function setM(i, v){ if (marks[i].present !== v) { marks[i].present = v; marks[i].edited = true; } draw(); }
+  async function save(){
+    await guard($('#saveBtn'), async () => {
+      const r = await api('/api/faculty/attendance/save', {json:{subject_id:+$('#sub').value, division:$('#div').value, topic:$('#topic').value, photos:photos.length,
+        marks: marks.map(m => ({student_id:m.id, present:m.present, confidence:m.confidence, edited:m.edited}))}});
+      toast(`Saved: ${r.present} present, ${r.absent} absent`); photos = []; drawThumbs(); $('#res').classList.add('hide');
+    });
+  }
+</script></body></html>

@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>VIT Pune — My profile</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css"></head>
+<body data-role="student" data-active="profile" data-root="../">
+<main class="wrap">
+  <div class="card"><h3>My details</h3>
+    <div style="display:flex;gap:16px;align-items:center;margin-bottom:18px"><img class="photo ok" id="ph" alt="Your registered photo"><div><div class="t" id="nm" style="font:700 1.1rem 'Poppins'"></div><div class="s" id="sub" style="color:var(--muted)"></div></div></div>
+    <div class="grid2" id="d"></div>
+    <p class="page-sub" style="margin:4px 0 0;font-size:.82rem">Need to fix something? Ask your HOD. Only they can edit these details.</p>
+    <div class="note" style="background:var(--green-bg);color:var(--green);margin:18px 0 0;font-weight:600;align-items:center" id="face"></div>
+  </div>
+</main>
+<script src="../assets/js/common.js"></script>
+<script>
+  READY.then(async () => {
+    const m = await api('/api/student/profile');
+    $('#ph').src = '/api/photo/' + m.id; $('#nm').textContent = m.name; $('#sub').textContent = `${m.department} · ${m.year}`;
+    const f = [['PRN',m.prn],['Roll number',m.roll_no],['Department',m.department],['Division','Division '+m.division],['Year',m.year],['Mobile',m.mobile],['College e-mail',m.email]];
+    $('#d').innerHTML = f.map(([l,v])=>`<div style="margin-bottom:16px"><div class="s" style="color:var(--faint);font-size:.8rem">${l}</div><div class="t">${esc(v)}</div></div>`).join('');
+    $('#face').innerHTML = m.photos ? `✓ Face ID is set up · ${m.photos} photos on file` : '⚠️ No face data on file. Ask your HOD.';
+    if(!m.photos) $('#face').style.cssText += ';background:var(--amber-bg);color:var(--amber)';
+  }).catch(e => toast(e.message));
+</script></body></html>

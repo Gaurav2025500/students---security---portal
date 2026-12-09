@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>VIT Pune — HOD home</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css"></head>
+<body data-role="hod" data-active="dashboard" data-root="../">
+<main class="wrap">
+  <h1 class="page-title" id="hello">Welcome</h1><p class="page-sub">Here is what is happening on campus today.</p>
+  <div class="stats" id="stats"></div>
+  <div class="card"><h3>Average attendance by department</h3><div id="chart"><p class="empty">Loading…</p></div></div>
+  <div class="card"><h3>Students below 75% attendance</h3><div id="low"></div></div>
+  <div class="card"><h3>Quick actions</h3>
+    <div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn small" href="register-user.html">Register someone</a><a class="btn small ghost" href="approvals.html">Review approvals</a><a class="btn small ghost" href="students.html">Open people list</a></div></div>
+</main>
+<script src="../assets/js/common.js"></script>
+<script>
+  READY.then(async me => {
+    $('#hello').textContent = 'Hello, ' + me.name;
+    const s = await api('/api/hod/stats');
+    $('#stats').innerHTML = [[s.students,'Students'],[s.faculty,'Faculty'],[s.security,'Security'],[s.on_campus,'On campus now'],[s.pending,'Waiting for approval']]
+      .map(([n,l]) => `<div class="stat"><b>${n}</b><span>${l}</span></div>`).join('');
+    $('#chart').innerHTML = s.by_department.length ? s.by_department.map(x => `<div class="row" style="padding:9px 0"><div style="width:160px;font-size:.9rem">${esc(x.department)}</div><div class="bar" style="flex:1"><i class="${pctClass(x.pct)}" style="width:${x.pct}%"></i></div><div class="pct">${x.pct}%</div></div>`).join('')
+      : '<p class="empty">Charts appear after faculty save the first attendance.</p>';
+    $('#low').innerHTML = s.low.length ? s.low.map(x => `<div class="row"><div class="avatar">${esc(initials(x.name))}</div><div class="grow"><div class="t">${esc(x.name)}</div><div class="s">${esc(x.roll_no)} · ${esc(x.department)}</div></div><span class="badge b-red">${x.att}%</span></div>`).join('')
+      : '<p class="empty">No one is below 75%.</p>';
+  }).catch(e => toast(e.message));
+</script></body></html>

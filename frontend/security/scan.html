@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#2F6FED"><link rel="icon" href="/assets/icons/icon-192.png"><link rel="apple-touch-icon" href="/assets/icons/icon-192.png">
+<title>VIT Pune — Scan face</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css"></head>
+<body data-role="security" data-active="scan" data-root="../">
+<main class="wrap" style="max-width:560px">
+  <div class="note">🔒 Limited access: results show only name, department, one photo and campus status.</div>
+  <div class="seg-tabs" style="margin-bottom:12px"><div class="active" id="dIn" onclick="setDir('entry')">⬇️ Entry</div><div id="dOut" onclick="setDir('exit')">⬆️ Exit</div></div>
+  <div class="cam" id="cam"><div class="oval"></div><div class="ph">Starting camera…</div><div class="prompt hide" id="prompt" role="status"></div></div>
+  <button class="btn block hide" id="go" style="margin:16px 0 4px" onclick="verify()">Verify face</button>
+  <p class="scanline" id="tip"></p>
+  <p class="scanline"><a href="#" id="toggle" onclick="toggleAuto();return false"></a> · Use 🔄 on the camera to switch to the rear camera</p>
+
+  <div class="card hide" id="ok" style="padding:0;overflow:hidden;margin-top:14px">
+    <div style="display:flex;gap:16px;padding:20px;align-items:center">
+      <img class="photo ok" id="rPhoto" style="width:84px;height:84px" alt="Registered photo">
+      <div style="flex:1;min-width:0"><div id="rName" style="font:700 1.15rem 'Poppins'"></div><div class="s" id="rDept" style="margin:2px 0 8px;color:var(--muted)"></div>
+        <span class="badge b-green">✓ Match</span> <span class="badge" id="rState"></span></div>
+      <div class="s" style="text-align:right;color:var(--muted)">Today<br><b id="rTime"></b></div>
+    </div>
+    <div style="padding:12px 20px;background:var(--bg);font-size:.82rem;color:var(--faint)" id="rConf"></div>
+  </div>
+
+  <div class="card hide" id="bad" style="text-align:center;margin-top:14px"><div class="t" id="badT" style="font-size:1.1rem;margin-bottom:6px"></div><p class="s" id="badS" style="color:var(--muted)"></p>
+    <div style="display:flex;gap:10px;justify-content:center;margin-top:14px"><button class="btn small danger hide" id="visBtn" onclick="openModal('vm')">Log as visitor</button></div></div>
+</main>
+<div class="modal-bg" id="vm"><div class="modal"><h3 style="margin-bottom:12px">Visitor entry</h3>
+  <div class="field"><label>Visitor name</label><input id="vname" maxlength="80" placeholder="Name and purpose, e.g. Mr. Patil (parent)"></div>
+  <button class="btn block" id="vsave" onclick="saveVisitor()">Save</button><button class="btn ghost block" style="margin-top:10px" onclick="closeModal('vm')">Cancel</button></div></div>
+<script src="../assets/js/common.js"></script>
+<script>
+  let cam = null, dir = 'entry', busy = false, auto = false, mode = 'passive', faceSince = 0, looping = false;
+  const show = id => ['ok','bad'].forEach(x => $('#'+x).classList.toggle('hide', x!==id));
+  const say = t => { const p = $('#prompt'); if (t) { p.textContent = t; p.classList.remove('hide'); } else p.classList.add('hide'); };
+  function setDir(d){ dir = d; $('#dIn').classList.toggle('active', d==='entry'); $('#dOut').classList.toggle('active', d==='exit'); }
+
+  /* ---------- start ---------- */
+  READY.then(async () => {
+    cam = await startCamera($('#cam'));
+    mode = (await api('/api/security/challenge')).mode;
+    if (!cam.live) { $('#go').classList.remove('hide'); $('#go').disabled = true; return; }
+    setAuto(mode === 'passive');                      // hands-free by default; strict mode needs the button
+  });
+  function setAuto(on){
+    auto = on && mode === 'passive';
+    $('#go').classList.toggle('hide', auto);
+    $('#toggle').textContent = mode !== 'passive' ? '' : (auto ? 'Switch to manual scan' : 'Switch to hands-free scan');
+    $('#tip').textContent = auto ? 'Hands-free: just show the face to the camera. The result appears by itself.' : 'Tap the button (or the camera picture) to scan.';
+    say(auto ? 'Looking for a face…' : null);
+    if (auto && !looping) loop();
+  }
+  function toggleAuto(){ setAuto(!auto); }
+  $('#cam').onclick = e => { if (!auto && !e.target.closest('.cam-flip')) verify(); };
+
+  /* ---------- hands-free loop: one small frame at a time, the server decides when it is sure ---------- */
+  async function loop(){
+    looping = true;
+    while (auto) {
+      if (busy || !cam.live || document.hidden || $('#vm').classList.contains('show')) { await wait(250); continue; }
+      let r = null;
+      try {
+        const f = new FormData(); f.append('direction', dir); f.append('frame', await grabFrame(cam, 400, 0.7), 'f.jpg');
+        r = await api('/api/security/probe', {form: f});
+        handle(r);
+      } catch (e) { if (e.status === 401) break; say('Connection problem…'); await wait(1000); }
+      await wait(r && r.state === 'no_face' ? 150 : 30);
+    }
+    looping = false;
+  }
+  function handle(r){
+    if (r.state === 'no_face') { faceSince = 0; say('Looking for a face…'); return; }
+    if (r.state === 'cooldown') return;                               // same person still standing there: keep their result on screen
+    if (!faceSince) { faceSince = performance.now(); show(null); }   // a new face appeared: clear the last result
+    if (r.state === 'adjust') { say(r.hint); return; }
+    if (r.state === 'checking') { say('Checking…' + (r.debug ? ` (score ${r.debug.score}, needs ${r.debug.needs})` : '')); return; }
+    if (r.state === 'final') { say(null); render(r, performance.now() - faceSince); }
+  }
+
+  /* ---------- manual scan (button): 3 frames in one request; strict mode adds the head-turn challenge ---------- */
+  async function burst(n, gap, w){ const out = []; for (let i = 0; i < n; i++) { out.push(await grabFrame(cam, w, 0.8)); if (i < n - 1) await wait(gap); } return out; }
+  async function attempt(m){
+    const form = new FormData(); let frames;
+    if (m.mode === 'challenge') { say(m.prompt); await wait(300); frames = await burst(16, 110, 480); form.append('token', m.token); }
+    else frames = await burst(3, 110, 480);
+    frames.forEach((b, i) => form.append('frames', b, `f${i}.jpg`)); form.append('direction', dir);
+    say('Checking…');
+    return api('/api/security/scan', {form});
+  }
+  async function verify(){
+    if (busy) return;
+    if (!cam || !cam.live) return toast('The camera is needed for a scan');
+    busy = true; $('#go').disabled = true; show(null);
+    const t0 = performance.now(); let r = null;
+    try {
+      for (let n = 0; n < 2; n++) {                                  // if the first try misses, try once more straight away
+        const m = await api('/api/security/challenge');
+        r = await attempt(m);
+        if (r.status === 'match' || r.status === 'not_approved' || m.mode === 'challenge') break;
+      }
+      say(null); render(r, performance.now() - t0);
+    } catch (e) { say(null); if (e.status !== 401) toast(e.message); }
+    finally { busy = false; $('#go').disabled = false; }
+  }
+
+  /* ---------- result ---------- */
+  function dbg(r){ if (!r.debug) return ''; const d = r.debug;
+    return ` · score ${d.score} (needs ${d.needs})` + (d.ms != null ? ` · server ${d.ms} ms` : ''); }
+  function bad(t, s, visitor){ $('#badT').textContent = t; $('#badS').innerHTML = s; $('#visBtn').classList.toggle('hide', !visitor);
+    $('#bad').style.cssText = 'text-align:center;margin-top:14px;' + (visitor ? 'background:var(--red-bg);border-color:#F5C5C7' : 'background:var(--amber-bg)'); show('bad'); }
+  function render(r, ms){
+    const secs = (ms / 1000).toFixed(1);
+    if (r.status === 'match') {
+      $('#rPhoto').src = r.photo; $('#rName').textContent = r.name; $('#rDept').textContent = r.department || (r.role === 'student' ? '' : 'Staff');
+      $('#rTime').textContent = r.time; const st = $('#rState'); st.textContent = r.on_campus ? 'On campus' : 'Left campus'; st.className = 'badge ' + (r.on_campus ? 'b-blue' : 'b-amber');
+      $('#rConf').textContent = `Match confidence ${r.confidence}% · recognised in ${secs} s` + dbg(r); show('ok');
+    }
+    else if (r.status === 'not_live') bad('Could not scan', (r.reasons||[]).map(esc).join('<br>') + esc(dbg(r)), false);
+    else if (r.status === 'uncertain') bad('Not sure who this is', 'Two people look alike to the camera. Check the ID card, or scan again in better light.' + esc(dbg(r)), false);
+    else if (r.status === 'not_approved') bad('Not approved yet', 'This person registered but the HOD has not approved the account.', false);
+    else bad('No match found', 'This face is not in the records, or the picture was not clear.' + esc(dbg(r)), true);
+  }
+  async function saveVisitor(){ await guard($('#vsave'), async () => { await api('/api/security/visitor', {json:{name:$('#vname').value, direction:dir}}); closeModal('vm'); $('#bad').classList.add('hide'); $('#vname').value=''; toast('Visitor entry saved'); }); }
+</script></body></html>
