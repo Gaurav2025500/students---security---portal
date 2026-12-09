@@ -144,8 +144,7 @@ def create_user():
     send_mail(c["email"], f"Your {cfg.COLLEGE_NAME} account", f"Hello {c['name']},\n\nYour account is ready.\nSign in with {c.get('prn') or c['email']} and the temporary password {pw}. Change it after you sign in.\n")
     db.audit(session["uid"], f"register_{kind}", c["name"])
     return jsonify(ok=True, temp_password=pw)
-
- @bp.get("/pending")
+@bp.get("/pending")
 @login_required("hod")
 def pending():
     rows = db.many("""SELECT u.id, u.name, u.email, u.department, u.created_at,
