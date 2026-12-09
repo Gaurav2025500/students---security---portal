@@ -4,46 +4,46 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../assets/css/style.css"></head>
 <body data-role="hod" data-active="approvals" data-root="../">
-<main class="wrap">
-  <h1 class="page-title">Waiting for approval</h1><p class="page-sub">Students who registered themselves. Check the ID card and face before approving.</p>
+ <main class="wrap">
+  <h1 class="page-title">New students joined</h1>
+  <p class="page-sub">Students who registered and joined directly. Showing name, department, date, and time.</p>
   <div id="list"><p class="empty"><span class="spin"></span>Loading…</p></div>
 </main>
 <div class="modal-bg" id="idm"><div class="modal" style="text-align:center"><img id="idimg" alt="Virtual ID card" style="max-width:100%;border-radius:12px"><button class="btn ghost block" style="margin-top:14px" onclick="closeModal('idm')">Close</button></div></div>
 <script src="../assets/js/common.js"></script>
 <script>
+   function formatDateTime(raw) {
+    if (!raw) return { date: '—', time: '—' };
+    const dt = new Date(String(raw).replace(' ', 'T'));
+    if (Number.isNaN(dt.getTime())) {
+      const parts = String(raw).split(/[T ]/);
+      return { date: parts[0] || '—', time: (parts[1] || '').slice(0, 8) || '—' };
+    }
+    return {
+      date: dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
+      time: dt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    };
+  }
+
   async function load(){
     const d = await api('/api/hod/pending');
-    $('#list').innerHTML = d.items.length ? d.items.map(x => `<div class="card"><div style="display:flex;gap:14px;align-items:center">
-      <img class="photo" src="/api/photo/${x.id}" alt="Face photo of ${esc(x.name)}">
-      <div class="grow" style="flex:1"><div class="t">${esc(x.name)}</div><div class="s">${esc(x.prn)} · ${esc(x.roll_no)} · ${esc(x.department)} · ${esc(x.year)} ${esc(x.division)}</div><div class="s">${esc(x.email)}</div></div></div>
-      ${x.dup_note ? `<div class="note bad" style="margin-top:12px">⚠️ ${esc(x.dup_note)} Check before approving.</div>` : ''}
-      <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap"><button class="btn small ghost" onclick="showId(${x.id})">View ID card</button><button class="btn small" onclick="act(${x.id},'approve',this)">Approve</button><button class="btn small danger" onclick="act(${x.id},'reject',this)">Reject</button></div></div>`).join('')
-      : '<div class="card empty">No one is waiting. New registrations will show up here.</div>';
+    $('#list').innerHTML = d.items.length ? d.items.map(x => {
+      const { date, time } = formatDateTime(x.joined_at || x.created_at);
+      return `<div class="card">
+        <div style="display:flex;gap:14px;align-items:center">
+          <img class="photo" src="/api/photo/${x.id}" alt="Face photo of ${esc(x.name)}">
+          <div class="grow" style="flex:1">
+            <div class="t">${esc(x.name)}</div>
+            <div class="s"><b>Department:</b> ${esc(x.department || '—')} · ${esc(x.prn || '')} · ${esc(x.roll_no || '')}</div>
+            <div class="s"><b>Joined Date:</b> ${esc(date)} · <b>Time:</b> ${esc(time)}</div>
+          </div>
+        </div>
+        ${x.dup_note ? `<div class="note bad" style="margin-top:12px">⚠️ ${esc(x.dup_note)}</div>` : ''}
+        <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap">
+          <button class="btn small ghost" onclick="showId(${x.id})">View ID card</button>
+        </div>
+      </div>`;
+    }).join('')
+      : '<div class="card empty">No newly joined students yet.</div>';
   }
-  function showId(id){ $('#idimg').src = '/api/idcard/' + id; openModal('idm'); }
-  async function act(id, a, b) {
-
-  if (a === 'reject') {
-    const confirmed = confirm(
-      'Are you sure you want to reject this student registration?'
-    );
-
-    if (!confirmed) return;
-  }
-
-  await guard(b, async () => {
-    await api('/api/hod/pending/' + id, {
-      json: {action:a}
-    });
-
-    toast(
-      a === 'approve'
-        ? 'Student approved'
-        : 'Registration rejected'
-    );
-
-    load();
-  });
-}
-  READY.then(load).catch(e => toast(e.message));
 </script></body></html>
