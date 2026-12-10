@@ -15,25 +15,32 @@
     <div class="grid2">
       <div class="field"><label>PRN</label><input id="prn" placeholder="PRN24CS0142"></div>
       <div class="field"><label>Roll number</label><input id="roll" placeholder="CS-042"></div>
-      <div class="field"><label>Department</label><select id="dept"></select></div>
+      <div class="field">
+        <label>Department</label>
+        <select id="dept"></select>
+        <small id="deptErr" style="color:#d93025;display:none;font-size:.8rem;margin-top:4px"></small>
+      </div>
       <div class="field"><label>Year</label><select id="year"></select></div>
       <div class="field"><label>Division</label><input id="div" placeholder="B" maxlength="3"></div>
-      <div class="field"><label>Mobile number</label><input id="mob" inputmode="numeric" maxlength="10" placeholder="10-digit number"></div>
+      <div class="field">
+        <label>Mobile number</label>
+        <input id="mob" inputmode="numeric" maxlength="10" placeholder="10-digit number">
+        <small id="mobErr" style="color:#d93025;display:none;font-size:.8rem;margin-top:4px"></small>
+      </div>
     </div>
     <div class="field"><label>College e-mail</label><input id="mail" type="email" placeholder="name@vit.edu" autocomplete="email"></div>
-<div class="field">
-  <label>Create password</label>
-
-  <input id="pw" type="password"
-         placeholder="8+ characters, letters and numbers"
-         autocomplete="new-password">
-
-  <div class="bar" style="width:100%;margin-top:8px">
-    <i id="passwordStrength" style="width:0%"></i>
-  </div>
-
-  <p class="s" id="passwordHint">Password strength</p>
-</div>    <button class="btn block" id="b1" onclick="step1()">Send code to my e-mail</button>
+    <div class="field">
+      <label>Create password</label>
+      <input id="pw" type="password"
+             placeholder="8+ characters, letters and numbers"
+             autocomplete="new-password">
+      <small id="pwErr" style="color:#d93025;display:none;font-size:.8rem;margin-top:4px"></small>
+      <div class="bar" style="width:100%;margin-top:8px">
+        <i id="passwordStrength" style="width:0%"></i>
+      </div>
+      <p class="s" id="passwordHint">Password strength</p>
+    </div>
+    <button class="btn block" id="b1" onclick="step1()">Send code to my e-mail</button>
   </section>
 
   <section id="s2" class="card hide">
@@ -63,17 +70,18 @@
     <button class="btn block" id="b4" onclick="finish()">Submit registration</button>
   </section>
   <section id="s5" class="card hide" style="text-align:center">
-  <div style="font-size:3rem">✅</div>
-  <h2 style="margin:8px 0">Registration complete</h2>
-  <p class="page-sub">Your account is active in the database. You can sign in right away.</p>
-  <a class="btn" href="login.html" style="display:inline-block">Go to sign in</a>
-</section>
+    <div style="font-size:3rem">✅</div>
+    <h2 style="margin:8px 0">Registration complete</h2>
+    <p class="page-sub">Your account is active in the database. You can sign in right away.</p>
+    <a class="btn" href="login.html" style="display:inline-block">Go to sign in</a>
+  </section>
 </main>
 <script src="../assets/js/common.js"></script>
 <script>
   let ticket = '', cam = null, shots = [], idBlob = null;
   api('/api/meta').then(m => {
-    $('#dept').innerHTML = m.departments.map(x=>`<option>${esc(x)}</option>`).join('');
+    $('#dept').innerHTML = '<option value="">Select branch</option>' +
+      m.departments.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');
     $('#year').innerHTML = m.years.map(x=>`<option ${x==='3rd Year'?'selected':''}>${esc(x)}</option>`).join('');
     $('#mail').placeholder = 'name@' + m.email_domains[0];
   });
@@ -93,6 +101,63 @@
   }
   function details(){ return {name:$('#name').value, prn:$('#prn').value, roll_no:$('#roll').value, department:$('#dept').value, year:$('#year').value,
     division:$('#div').value, mobile:$('#mob').value, email:$('#mail').value, password:$('#pw').value}; }
+
+  function checkDeptLive(){
+    const v = $('#dept').value.trim();
+    if(!v){
+      $('#deptErr').textContent = 'Please select a branch.';
+      $('#deptErr').style.display = 'block';
+      return false;
+    }
+    $('#deptErr').style.display = 'none';
+    return true;
+  }
+
+  function checkMobileLive(){
+    $('#mob').value = $('#mob').value.replace(/\D/g, '').slice(0, 10);
+    const v = $('#mob').value;
+    if(!v){
+      $('#mobErr').textContent = 'Enter a 10-digit mobile number.';
+      $('#mobErr').style.display = 'block';
+      return false;
+    }
+    if(!/^[6-9]/.test(v)){
+      $('#mobErr').textContent = 'Mobile number must start with 6, 7, 8, or 9.';
+      $('#mobErr').style.display = 'block';
+      return false;
+    }
+    if(v.length < 10){
+      $('#mobErr').textContent = `Enter 10 digits (${v.length}/10 entered).`;
+      $('#mobErr').style.display = 'block';
+      return false;
+    }
+    $('#mobErr').style.display = 'none';
+    return true;
+  }
+
+  function checkPasswordLive(p){
+    if(!p){
+      $('#pwErr').textContent = 'Password must be at least 8 characters with letters and numbers.';
+      $('#pwErr').style.display = 'block';
+      return false;
+    }
+    if(p.length < 8){
+      $('#pwErr').textContent = `At least 8 characters required (${p.length}/8).`;
+      $('#pwErr').style.display = 'block';
+      return false;
+    }
+    if(!/[A-Za-z]/.test(p) || !/[0-9]/.test(p)){
+      $('#pwErr').textContent = 'Password must include both letters and numbers.';
+      $('#pwErr').style.display = 'block';
+      return false;
+    }
+    $('#pwErr').style.display = 'none';
+    return true;
+  }
+
+  $('#dept').addEventListener('change', checkDeptLive);
+  $('#mob').addEventListener('input', checkMobileLive);
+
   async function sendCode(){
     const r = await api('/api/register/send-otp', {json:{email:$('#mail').value, name:$('#name').value}});
     $('#mailShown').textContent = $('#mail').value.trim().toLowerCase();
@@ -101,6 +166,10 @@
   async function step1(){
     const d = details();
     if(Object.values(d).some(v=>!String(v).trim())) return toast('Please fill every detail');
+    const okDept = checkDeptLive();
+    const okMob = checkMobileLive();
+    const okPw = checkPasswordLive(d.password);
+    if(!okDept || !okMob || !okPw) return toast('Please fix the highlighted details');
     await guard($('#b1'), async()=>{ await sendCode(); go(2); });
   }
   async function resend(){ await guard(null, async()=>{ await sendCode(); toast('A new code was sent'); }); }
@@ -145,22 +214,24 @@
     });
   }
   $('#pw').addEventListener('input', e => {
-  const p = e.target.value;
+    const p = e.target.value;
+    checkPasswordLive(p);
 
-  let score = 0;
+    let score = 0;
 
-  if (p.length >= 8) score++;
-  if (/[A-Z]/.test(p)) score++;
-  if (/[a-z]/.test(p)) score++;
-  if (/[0-9]/.test(p)) score++;
-  if (/[^A-Za-z0-9]/.test(p)) score++;
+    if (p.length >= 8) score++;
+    if (/[A-Z]/.test(p)) score++;
+    if (/[a-z]/.test(p)) score++;
+    if (/[0-9]/.test(p)) score++;
+    if (/[^A-Za-z0-9]/.test(p)) score++;
 
-  $('#passwordStrength').style.width =
-    (score * 20) + '%';
+    $('#passwordStrength').style.width =
+      (score * 20) + '%';
 
-  $('#passwordHint').textContent =
-    score <= 2 ? 'Weak password' :
-    score <= 3 ? 'Medium password' :
-    'Strong password';
-});
+    $('#passwordHint').textContent =
+      score <= 2 ? 'Weak password' :
+      score <= 3 ? 'Medium password' :
+      'Strong password';
+  });
 </script></body></html>
+```[cite: 1]
