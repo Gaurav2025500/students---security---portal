@@ -12,38 +12,52 @@
 <div class="modal-bg" id="idm"><div class="modal" style="text-align:center"><img id="idimg" alt="Virtual ID card" style="max-width:100%;border-radius:12px"><button class="btn ghost block" style="margin-top:14px" onclick="closeModal('idm')">Close</button></div></div>
 <script src="../assets/js/common.js"></script>
 <script>
- function formatDateTime(raw) {
-  if (!raw) return { date: '—', time: '—' };
-  const dt = new Date(String(raw).replace(' ', 'T'));
-  if (Number.isNaN(dt.getTime())) {
-    const parts = String(raw).split(/[T ]/);
-    return { date: parts[0] || '—', time: (parts[1] || '').slice(0, 8) || '—' };
+  function formatDateTime(raw) {
+    if (!raw) return { date: '—', time: '—' };
+    const dt = new Date(String(raw).replace(' ', 'T'));
+    if (Number.isNaN(dt.getTime())) {
+      const parts = String(raw).split(/[T ]/);
+      return { date: parts[0] || '—', time: (parts[1] || '').slice(0, 8) || '—' };
+    }
+    return {
+      date: dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
+      time: dt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    };
   }
-  return {
-    date: dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
-    time: dt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-  };
-}
 
-async function load(){
-  const d = await api('/api/hod/pending');
-  $('#list').innerHTML = d.items.length ? d.items.map(x => {
-    const { date, time } = formatDateTime(x.joined_at || x.created_at);
-    return `<div class="card">
-      <div style="display:flex;gap:14px;align-items:center">
-        <img class="photo" src="/api/photo/${x.id}" alt="Face photo of ${esc(x.name)}">
-        <div class="grow" style="flex:1">
-          <div class="t">${esc(x.name)}</div>
-          <div class="s"><b>Department:</b> ${esc(x.department || '—')} · ${esc(x.prn || '')} · ${esc(x.roll_no || '')}</div>
-          <div class="s"><b>Joined Date:</b> ${esc(date)} · <b>Time:</b> ${esc(time)}</div>
-        </div>
-      </div>
-      ${x.dup_note ? `<div class="note bad" style="margin-top:12px">⚠️ ${esc(x.dup_note)}</div>` : ''}
-      <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap">
-        <button class="btn small ghost" onclick="showId(${x.id})">View ID card</button>
-      </div>
-    </div>`;
-  }).join('')
-    : '<div class="card empty">No newly joined students yet.</div>';
-}
+  function showId(id) {
+    $('#idimg').src = '/api/idcard/' + id;
+    openModal('idm');
+  }
+
+  async function load() {
+    try {
+      const d = await api('/api/hod/pending');
+      const items = Array.isArray(d.items) ? d.items : [];
+      $('#list').innerHTML = items.length ? items.map(x => {
+        const { date, time } = formatDateTime(x.joined_at || x.created_at);
+        return `<div class="card">
+          <div style="display:flex;gap:14px;align-items:center">
+            <img class="photo" src="/api/photo/${x.id}" alt="Face photo of ${esc(x.name)}" onerror="this.style.display='none'">
+            <div class="grow" style="flex:1">
+              <div class="t">${esc(x.name)}</div>
+              <div class="s"><b>Department:</b> ${esc(x.department || '—')} · ${esc(x.prn || '')} · ${esc(x.roll_no || '')}</div>
+              <div class="s"><b>Joined Date:</b> ${esc(date)} · <b>Time:</b> ${esc(time)}</div>
+            </div>
+          </div>
+          ${x.dup_note ? `<div class="note bad" style="margin-top:12px">⚠️ ${esc(x.dup_note)}</div>` : ''}
+          <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap">
+            <button class="btn small ghost" onclick="showId(${x.id})">View ID card</button>
+          </div>
+        </div>`;
+      }).join('')
+        : '<div class="card empty">No newly joined students yet.</div>';
+    } catch (e) {
+      $('#list').innerHTML = `<div class="card empty">Could not load students: ${esc(e.message || 'Unknown error')}</div>`;
+    }
+  }
+
+  READY.then(load).catch(e => {
+    $('#list').innerHTML = `<div class="card empty">Please sign in again: ${esc(e.message || '')}</div>`;
+  });
 </script></body></html>
